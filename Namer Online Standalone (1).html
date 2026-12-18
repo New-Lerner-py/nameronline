@@ -1,0 +1,2806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#FFDA65" />
+  <title>Namer Online — Fast Interactive Name Generator</title>
+
+  <!-- Prevent theme flash before React loads -->
+  <script>
+    try {
+      if (localStorage.getItem('namer_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    } catch (_) {}
+  </script>
+
+  <!-- Tailwind CSS v4 Browser CDN (Zero Build Step) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @custom-variant dark (&:where(.dark, .dark *));
+    @theme {
+      --breakpoint-xs: 30rem;
+    }
+  </style>
+
+  <!-- React 18, ReactDOM 18 & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    .glass-blur {
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .glass-blur-heavy {
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+    }
+    @keyframes cardFadeUp {
+      0% {
+        opacity: 0;
+        transform: translateY(12px) scale(0.98);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .animate-card-enter {
+      animation: cardFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(2deg); }
+    }
+    .animate-float-slow {
+      animation: floatSlow 9s ease-in-out infinite;
+    }
+    .animate-float-delayed {
+      animation: floatSlow 11s ease-in-out 2s infinite;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-brand-sheet,
+      #printable-brand-sheet * {
+        visibility: visible;
+      }
+      #printable-brand-sheet {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 24px;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useCallback, useRef } = React;
+
+    // ============================================================================
+    // 0. INLINE LUCIDE ICON SET (NO NPM OR BUNDLER REQUIRED)
+    // ============================================================================
+    const makeIcon = (children) => ({ className = 'w-5 h-5', strokeWidth = 2, ...props }) => (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        {...props}
+      >
+        {children}
+      </svg>
+    );
+
+    const Sun = makeIcon(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></>);
+    const Moon = makeIcon(<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />);
+    const Heart = makeIcon(<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />);
+    const Copy = makeIcon(<><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>);
+    const Check = makeIcon(<path d="M20 6 9 17l-5-5" />);
+    const Shuffle = makeIcon(<><path d="m18 14 4 4-4 4" /><path d="m18 2 4 4-4 4" /><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22" /><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2" /><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45" /></>);
+    const Zap = makeIcon(<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />);
+    const Search = makeIcon(<><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>);
+    const ChevronDown = makeIcon(<path d="m6 9 6 6 6-6" />);
+    const Menu = makeIcon(<><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></>);
+    const X = makeIcon(<><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>);
+    const Home = makeIcon(<><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></>);
+    const LayoutGrid = makeIcon(<><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></>);
+    const TrendingUp = makeIcon(<><polyline points="22 7 13.5 15.5 8.5 10.5 2 17" /><polyline points="16 7 22 7 22 13" /></>);
+    const Pin = makeIcon(<><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></>);
+    const SlidersHorizontal = makeIcon(<><line x1="21" x2="14" y1="4" y2="4" /><line x1="10" x2="3" y1="4" y2="4" /><line x1="21" x2="12" y1="12" y2="12" /><line x1="8" x2="3" y1="12" y2="12" /><line x1="21" x2="16" y1="20" y2="20" /><line x1="12" x2="3" y1="20" y2="20" /><line x1="14" x2="14" y1="2" y2="6" /><line x1="8" x2="8" y1="10" y2="14" /><line x1="16" x2="16" y1="18" y2="22" /></>);
+    const Sparkles = makeIcon(<><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" /><path d="M20 3v4" /><path d="M22 5h-4" /><path d="M4 17v2" /><path d="M5 18H3" /></>);
+    const Trash2 = makeIcon(<><path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /><line x1="10" x2="10" y1="11" y2="17" /><line x1="14" x2="14" y1="11" y2="17" /></>);
+    const Download = makeIcon(<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></>);
+    const History = makeIcon(<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></>);
+    const ArrowRight = makeIcon(<><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></>);
+    const Globe = makeIcon(<><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></>);
+    const Github = makeIcon(<><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /><path d="M9 18c-4.51 2-5-2-7-2" /></>);
+    const Twitter = makeIcon(<path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C3 15.5.5 9.6 3 5c2.2 2.6 5.6 4.1 9 4-.9-4.2 4-6.6 7-3.8 1.1 0 3-1.2 3-1.2z" />);
+    const LogIn = makeIcon(<><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><polyline points="10 17 15 12 10 7" /><line x1="15" x2="3" y1="12" y2="12" /></>);
+    const RotateCcw = makeIcon(<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></>);
+    const User = makeIcon(<><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>);
+    const Flame = makeIcon(<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />);
+    const Layers = makeIcon(<><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></>);
+    const Eye = makeIcon(<><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" /></>);
+    const Palette = makeIcon(<><circle cx="13.5" cy="6.5" r=".5" fill="currentColor" /><circle cx="17.5" cy="10.5" r=".5" fill="currentColor" /><circle cx="8.5" cy="7.5" r=".5" fill="currentColor" /><circle cx="6.5" cy="12.5" r=".5" fill="currentColor" /><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" /></>);
+    const FileText = makeIcon(<><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" /></>);
+    const Printer = makeIcon(<><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /><rect x="6" y="14" width="12" height="8" rx="1" /></>);
+    const ExternalLink = makeIcon(<><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></>);
+    const CheckCircle2 = makeIcon(<><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></>);
+    const XCircle = makeIcon(<><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></>);
+    const Loader2 = makeIcon(<path d="M21 12a9 9 0 1 1-6.219-8.56" />);
+    const Volume2 = makeIcon(<><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" /></>);
+    const RefreshCw = makeIcon(<><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></>);
+    const AtSign = makeIcon(<><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></>);
+
+    // ============================================================================
+    // 1. CONSTANTS, DICTIONARIES & ALGORITHMIC NAMING ENGINE
+    // ============================================================================
+
+    const CATEGORIES = [
+      {
+        id: 'startups',
+        label: 'Startups & Brands',
+        shortLabel: 'Brand',
+        description: 'Clean portmanteaus, tech coinages, and memorable brandable names.',
+        badges: ['Brand • Available .com', 'Startup • Available', 'Tech • Available', 'App • Available'],
+        samples: ['Novacrest', 'Zenix', 'Synthetix', 'Vividly']
+      },
+      {
+        id: 'creative',
+        label: 'Creative & Agency',
+        shortLabel: 'Creative',
+        description: 'Evocative abstract nouns, artistic pairings, and studio identities.',
+        badges: ['Agency • Available', 'Creative • Available', 'Studio • Available', 'Design • Available .co'],
+        samples: ['AeroBloom', 'Lumina', 'Kestrel', 'VelvetArc']
+      },
+      {
+        id: 'gaming',
+        label: 'Gaming & Usernames',
+        shortLabel: 'Gaming',
+        description: 'Bold competitive handles, cyber tags, and high-impact aliases.',
+        badges: ['Handle • Available', 'GamerTag • Rare', 'Clan • Available', 'Esports • Clean'],
+        samples: ['Vortexia', 'KuroBlade', 'NyxPulse', 'ApexDrift']
+      },
+      {
+        id: 'fantasy',
+        label: 'Fantasy & Characters',
+        shortLabel: 'Fantasy',
+        description: 'Mythical, ancient, and epic character or world-building names.',
+        badges: ['Character • Unique', 'Mythic • Original', 'Lore • Available', 'Realm • Rare'],
+        samples: ['Aeloria', 'Thalorin', 'Vaelen', 'Solarix']
+      },
+      {
+        id: 'products',
+        label: 'Products & Apps',
+        shortLabel: 'App',
+        description: 'Short, punchy, app-store ready product and SaaS names.',
+        badges: ['App • Available', 'SaaS • Available .io', 'Product • Clean', 'Tool • Available .app'],
+        samples: ['Flowly', 'Snapio', 'PulseUp', 'Kinetix']
+      },
+      {
+        id: 'tech',
+        label: 'Tech & AI',
+        shortLabel: 'Tech',
+        description: 'Futuristic, data-driven, and next-gen artificial intelligence brands.',
+        badges: ['Tech • Available .ai', 'AI • Available', 'Lab • Available .io', 'Cloud • Available'],
+        samples: ['HexaWave', 'Neuralis', 'Qubitly', 'CoreVex']
+      }
+    ];
+
+    const STYLES = ['Modern', 'Minimalist', 'Playful', 'Futuristic'];
+
+    const LENGTHS = [
+      { id: 'short', label: 'Short (3-6 letters)', mobileLabel: 'Short', min: 3, max: 6 },
+      { id: 'medium', label: 'Medium', mobileLabel: 'Medium', min: 7, max: 10 },
+      { id: 'long', label: 'Long', mobileLabel: 'Long', min: 11, max: 16 }
+    ];
+
+    const TRENDS_DATA = [
+      {
+        id: 'trend-1',
+        title: 'Neo-Minimalist 5-Letter Coinages',
+        growth: '+148%',
+        category: 'startups',
+        style: 'Minimalist',
+        length: 'short',
+        seed: 'zen, lux',
+        description: 'Short, vowel-rich coined words with soft phonetics that look sleek on app icons.',
+        examples: ['Zenix', 'Luma', 'Vero', 'Kova']
+      },
+      {
+        id: 'trend-2',
+        title: 'Eco-Futurism & Bio-Tech Blends',
+        growth: '+112%',
+        category: 'creative',
+        style: 'Futuristic',
+        length: 'medium',
+        seed: 'aero, bloom',
+        description: 'Combining organic nature vocabulary with high-tech aerospace and light imagery.',
+        examples: ['AeroBloom', 'Solara', 'Verdantix', 'HelioLeaf']
+      },
+      {
+        id: 'trend-3',
+        title: 'Sharp Cyber-Noir Handles',
+        growth: '+94%',
+        category: 'gaming',
+        style: 'Futuristic',
+        length: 'medium',
+        seed: 'cyber, nyx',
+        description: 'High-contrast consonants (X, Z, K, V) paired with kinetic action words.',
+        examples: ['NyxPulse', 'KuroVex', 'HexaStrike', 'Zephron']
+      },
+      {
+        id: 'trend-4',
+        title: 'Playful Action-Verb Apps',
+        growth: '+86%',
+        category: 'products',
+        style: 'Playful',
+        length: 'short',
+        seed: 'vivid, swift',
+        description: 'Friendly, bouncy suffixes (-ly, -ify, -oo, -io) built for consumer mobile apps.',
+        examples: ['Vividly', 'Swiftly', 'Popio', 'Zestify']
+      }
+    ];
+
+    const INITIAL_SHOWCASE_RESULTS = [
+      { id: 'init-1', name: 'Novacrest', meta: 'Brand • Available .com', category: 'startups', style: 'Modern' },
+      { id: 'init-2', name: 'Zenix', meta: 'Tech • Available', category: 'tech', style: 'Futuristic' },
+      { id: 'init-3', name: 'AeroBloom', meta: 'Agency • Available', category: 'creative', style: 'Modern' },
+      { id: 'init-4', name: 'Lumina', meta: 'Creative • Available', category: 'creative', style: 'Minimalist' },
+      { id: 'init-5', name: 'Synthetix', meta: 'Startup • Available', category: 'startups', style: 'Futuristic' },
+      { id: 'init-6', name: 'Vividly', meta: 'App • Available', category: 'products', style: 'Playful' },
+      { id: 'init-7', name: 'HexaWave', meta: 'Tech • Available', category: 'tech', style: 'Futuristic' },
+      { id: 'init-8', name: 'Kestrel', meta: 'Studio • Available', category: 'creative', style: 'Minimalist' }
+    ];
+
+    const INITIAL_SAVED = [
+      { id: 'init-2', name: 'Zenix', meta: 'Tech • Available', category: 'tech', savedAt: Date.now() - 3600000 },
+      { id: 'init-1', name: 'Novacrest', meta: 'Brand • Available .com', category: 'startups', savedAt: Date.now() - 7200000 },
+      { id: 'init-4', name: 'Lumina', meta: 'Creative • Available', category: 'creative', savedAt: Date.now() - 10800000 },
+      { id: 'init-8', name: 'Kestrel', meta: 'Studio • Available', category: 'creative', savedAt: Date.now() - 14400000 }
+    ];
+
+    const LEXICON = {
+      startups: {
+        prefixes: ['Nova', 'Zen', 'Ver', 'Lum', 'Aet', 'Kyn', 'Sol', 'Vex', 'Str', 'Nex', 'Cly', 'Or', 'Val', 'Qor', 'Vel', 'Syn', 'Arc', 'Evo', 'Fin', 'Opt', 'Pri', 'Tru', 'Al', 'El'],
+        roots: ['crest', 'pulse', 'flow', 'spark', 'craft', 'scale', 'shift', 'wave', 'grid', 'mint', 'peak', 'loop', 'nest', 'core', 'base', 'line', 'vault', 'path', 'mark', 'edge'],
+        suffixes: ['ix', 'ly', 'ify', 'ora', 'io', 'ia', 'os', 'en', 'ex', 'um', 'is', 'on', 'al', 'ar', 'ic', 'eo', 'er', 'a']
+      },
+      creative: {
+        prefixes: ['Aero', 'Lum', 'Vel', 'Opal', 'Kest', 'Aura', 'Sora', 'Miro', 'Fable', 'Velo', 'Ciel', 'Nori', 'Lyra', 'Echo', 'Dune', 'Kova', 'Talo', 'Vesper', 'Halo', 'Brio'],
+        roots: ['bloom', 'muse', 'loom', 'frame', 'shade', 'hue', 'craft', 'form', 'glow', 'drift', 'weave', 'verse', 'spark', 'tone', 'light', 'leaf', 'stone', 'canvas', 'studio'],
+        suffixes: ['a', 'ia', 'el', 'is', 'ora', 'en', 'ly', 'eo', 'al', 'ue', 'on', 'ar', 'ie']
+      },
+      gaming: {
+        prefixes: ['Nyx', 'Kuro', 'Vort', 'Apex', 'Raze', 'Zeph', 'Cryo', 'Pyro', 'Vex', 'Drak', 'Aegis', 'Shad', 'Volt', 'Xeno', 'Onyx', 'Fury', 'Rift', 'Grim', 'Blitz', 'Hyper'],
+        roots: ['blade', 'strike', 'pulse', 'drift', 'fang', 'claw', 'viper', 'ghost', 'storm', 'shade', 'core', 'nova', 'wolf', 'hawk', 'reign', 'fury', 'byte', 'flux', 'edge'],
+        suffixes: ['ix', 'on', 'or', 'us', 'ex', 'is', 'ar', 'ax', 'en', 'oz', 'ik', 'er']
+      },
+      fantasy: {
+        prefixes: ['Ael', 'Thal', 'Vael', 'Sol', 'Elar', 'Cael', 'Mael', 'Syl', 'Orin', 'Fael', 'Kael', 'Lyri', 'Zeph', 'Aure', 'Drav', 'Myr', 'Vyr', 'Nyr', 'Ser', 'Val'],
+        roots: ['oria', 'orin', 'dor', 'wen', 'mir', 'thas', 'vorn', 'lith', 'gorn', 'riel', 'dris', 'vian', 'mere', 'wyn', 'star', 'born', 'crest', 'spire', 'vale'],
+        suffixes: ['ia', 'or', 'en', 'is', 'ar', 'el', 'ion', 'eth', 'ir', 'an', 'os', 'yn']
+      },
+      products: {
+        prefixes: ['Flow', 'Snap', 'Vivid', 'Swift', 'Zest', 'Glow', 'Breez', 'Pop', 'Dash', 'Crisp', 'Flip', 'Beam', 'Nudge', 'Loop', 'Tap', 'Klip', 'Pebbl', 'Swoop', 'Melo', 'Ping'],
+        roots: ['ly', 'up', 'go', 'box', 'hub', 'pad', 'kit', 'deck', 'sync', 'note', 'drop', 'spot', 'lane', 'desk', 'dock', 'mint', 'wave', 'nest'],
+        suffixes: ['ly', 'ify', 'io', 'sy', 'er', 'oo', 'a', 'y', 'ix', 'o', 'ie', 'app']
+      },
+      tech: {
+        prefixes: ['Hexa', 'Neur', 'Qub', 'Synt', 'Cyb', 'Vect', 'Quant', 'Data', 'Omni', 'Meta', 'Poly', 'Chron', 'Axon', 'Cortex', 'Kinet', 'Opti', 'Dyna', 'Algo', 'Nano', 'Velo'],
+        roots: ['wave', 'grid', 'node', 'mesh', 'link', 'core', 'flux', 'logic', 'byte', 'sync', 'net', 'lab', 'mind', 'cloud', 'code', 'pulse', 'stack', 'forge'],
+        suffixes: ['ix', 'is', 'ai', 'os', 'ex', 'on', 'um', 'ic', 'ia', 'io', 'ar', 'en']
+      }
+    };
+
+    const STYLE_MODIFIERS = {
+      Modern: {
+        prefixes: ['Neo', 'Mod', 'Pure', 'True', 'Next', 'Velo', 'Aero', 'Ver'],
+        suffixes: ['ly', 'io', 'co', 'a', 'is', 'en']
+      },
+      Minimalist: {
+        prefixes: ['Mon', 'Un', 'Sol', 'Zen', 'Koa', 'Sora', 'Nori', 'Luma', 'Vero', 'Avo'],
+        suffixes: ['a', 'o', 'i', 'e', 'en', 'al', 'is']
+      },
+      Playful: {
+        prefixes: ['Bop', 'Fiz', 'Zip', 'Pop', 'Zest', 'Jol', 'Melo', 'Pip', 'Wink', 'Brio'],
+        suffixes: ['oo', 'sy', 'ify', 'ly', 'ie', 'pop', 'y', 'o']
+      },
+      Futuristic: {
+        prefixes: ['Xeno', 'Quant', 'Hexa', 'Cybr', 'Synth', 'Hyper', 'Astra', 'Chron', 'Qub', 'Vex'],
+        suffixes: ['ix', 'ex', 'on', 'ax', 'os', 'is', 'ai', 'tron']
+      }
+    };
+
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const cap = (str) => (str ? str.charAt(0).toUpperCase() + str.slice(1).toLowerCase() : '');
+
+    const smartJoin = (a, b) => {
+      if (!a) return cap(b);
+      if (!b) return cap(a);
+      const left = a.toLowerCase();
+      const right = b.toLowerCase();
+      if (left.endsWith(right[0])) {
+        return cap(left + right.slice(1));
+      }
+      return cap(left + right);
+    };
+
+    const extractStems = (keywordInput) => {
+      if (!keywordInput || !keywordInput.trim()) return [];
+      const words = keywordInput
+        .split(/[\s,;|/]+/)
+        .map((w) => w.replace(/[^a-zA-Z]/g, '').trim())
+        .filter((w) => w.length >= 2);
+
+      const stems = [];
+      words.forEach((w) => {
+        stems.push(w);
+        if (w.length > 4) {
+          stems.push(w.slice(0, 4));
+          stems.push(w.slice(0, 3));
+        }
+      });
+      return [...new Set(stems)];
+    };
+
+    function generateNamesEngine({
+      keywords = '',
+      categoryId = 'startups',
+      activeStyles = ['Modern'],
+      lengthId = 'medium',
+      count = 12,
+      remixBase = null
+    }) {
+      const catObj = CATEGORIES.find((c) => c.id === categoryId) || CATEGORIES[0];
+      const lex = LEXICON[categoryId] || LEXICON.startups;
+      const lenCfg = LENGTHS.find((l) => l.id === lengthId) || LENGTHS[1];
+      const stylesToUse = activeStyles.length > 0 ? activeStyles : ['Modern'];
+
+      const seedStems = remixBase ? extractStems(remixBase) : extractStems(keywords);
+
+      const generatedSet = new Set();
+      const results = [];
+      let attempts = 0;
+      const maxAttempts = count * 35;
+
+      while (results.length < count && attempts < maxAttempts) {
+        attempts++;
+        const chosenStyle = pick(stylesToUse);
+        const styleMod = STYLE_MODIFIERS[chosenStyle] || STYLE_MODIFIERS.Modern;
+
+        let candidate = '';
+        const strategy = Math.random();
+
+        if (seedStems.length > 0 && strategy < 0.72) {
+          const stem = pick(seedStems);
+          const subStrategy = Math.random();
+
+          if (lenCfg.id === 'short') {
+            const shortStem = stem.length > 4 ? stem.slice(0, 3 + Math.floor(Math.random() * 2)) : stem;
+            candidate = subStrategy < 0.55
+              ? smartJoin(shortStem, pick([...lex.suffixes, ...styleMod.suffixes]))
+              : smartJoin(pick(styleMod.prefixes).slice(0, 2), shortStem.slice(0, 3));
+          } else if (lenCfg.id === 'medium') {
+            if (subStrategy < 0.35) {
+              candidate = smartJoin(stem, pick([...lex.suffixes, ...styleMod.suffixes]));
+            } else if (subStrategy < 0.7) {
+              const second = pick(lex.roots);
+              candidate = Math.random() < 0.5
+                ? cap(stem) + cap(second)
+                : smartJoin(stem.slice(0, 4), second);
+            } else {
+              candidate = smartJoin(pick([...lex.prefixes, ...styleMod.prefixes]), stem);
+            }
+          } else {
+            const partA = cap(stem);
+            const partB = cap(pick(lex.roots));
+            const suffix = pick(lex.suffixes);
+            candidate = subStrategy < 0.5
+              ? `${partA}${partB}`
+              : `${smartJoin(pick(lex.prefixes), stem)}${partB.slice(0, 4)}`;
+            if (candidate.length < 11) {
+              candidate = smartJoin(candidate, suffix);
+            }
+          }
+        } else {
+          const pPool = [...lex.prefixes, ...styleMod.prefixes];
+          const sPool = [...lex.suffixes, ...styleMod.suffixes];
+
+          if (lenCfg.id === 'short') {
+            const p = pick(pPool);
+            const s = pick(sPool);
+            candidate = smartJoin(p.slice(0, 3 + (Math.random() > 0.5 ? 1 : 0)), s);
+          } else if (lenCfg.id === 'medium') {
+            if (strategy < 0.45) {
+              const p = pick(pPool);
+              const r = pick(lex.roots);
+              candidate = Math.random() < 0.55 ? `${cap(p)}${cap(r)}` : smartJoin(p, r);
+            } else if (strategy < 0.75) {
+              candidate = smartJoin(pick(pPool) + pick(['a', 'e', 'i', 'o', 'r', 'l']), pick(sPool));
+            } else {
+              candidate = smartJoin(pick(lex.roots), pick(sPool));
+            }
+          } else {
+            const p = pick(pPool);
+            const r = pick(lex.roots);
+            const s = pick(sPool);
+            candidate = Math.random() < 0.5
+              ? `${cap(p)}${cap(r)}${s}`
+              : `${cap(p)}${cap(pick(lex.roots))}`;
+          }
+        }
+
+        candidate = candidate.replace(/[^a-zA-Z]/g, '');
+        if (!candidate) continue;
+
+        const minL = attempts > maxAttempts * 0.65 ? Math.max(3, lenCfg.min - 1) : lenCfg.min;
+        const maxL = attempts > maxAttempts * 0.65 ? lenCfg.max + 2 : lenCfg.max;
+
+        if (
+          candidate.length >= minL &&
+          candidate.length <= maxL &&
+          !generatedSet.has(candidate.toLowerCase()) &&
+          (!remixBase || candidate.toLowerCase() !== remixBase.toLowerCase())
+        ) {
+          generatedSet.add(candidate.toLowerCase());
+          results.push({
+            id: `gen-${Date.now()}-${results.length}-${Math.random().toString(36).slice(2, 7)}`,
+            name: candidate,
+            meta: pick(catObj.badges),
+            category: categoryId,
+            style: chosenStyle
+          });
+        }
+      }
+
+      return results;
+    }
+
+    // ============================================================================
+    // 1B. ENHANCEMENT ENGINES: PHONETICS, BRAND IDENTITY & FREE LIVE DNS CHECKER
+    // ============================================================================
+
+    function analyzePhonetics(rawName = '') {
+      const name = rawName.replace(/[^a-zA-Z]/g, '');
+      if (!name) {
+        return { syllables: 1, breakdown: rawName, score: 80, label: 'Good' };
+      }
+
+      const camelParts = name.replace(/([a-z])([A-Z])/g, '$1 $2').split(' ');
+      const chunks = [];
+
+      camelParts.forEach((part) => {
+        const lower = part.toLowerCase();
+        const matched = lower.match(/[^aeiouy]*[aeiouy]+(?:[^aeiouy](?![aeiouy]))*/gi);
+        if (matched && matched.length > 0) {
+          const cleaned = [];
+          matched.forEach((seg, idx) => {
+            if (idx > 0 && seg === 'e' && cleaned.length > 0) {
+              cleaned[cleaned.length - 1] += seg;
+            } else {
+              cleaned.push(seg);
+            }
+          });
+          cleaned.forEach((seg, idx) => {
+            chunks.push(idx === 0 ? cap(seg) : seg.toLowerCase());
+          });
+        } else {
+          chunks.push(cap(part));
+        }
+      });
+
+      const syllableCount = Math.max(1, chunks.length);
+      const breakdown = chunks.join(' • ');
+
+      let score = 74;
+      if (name.length >= 4 && name.length <= 8) score += 14;
+      else if (name.length >= 9 && name.length <= 11) score += 8;
+      else score += 3;
+
+      if (syllableCount === 2 || syllableCount === 3) score += 8;
+      else if (syllableCount === 1) score += 5;
+
+      const vowels = (name.match(/[aeiouy]/gi) || []).length;
+      const ratio = vowels / name.length;
+      if (ratio >= 0.3 && ratio <= 0.55) score += 6;
+
+      if (/[^aeiouy]{4,}/i.test(name)) score -= 8;
+
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 7;
+      score = Math.min(99, Math.max(62, score - 3 + hash));
+
+      const label = score >= 90 ? 'Iconic' : score >= 82 ? 'Punchy' : 'Memorable';
+      return { syllables: syllableCount, breakdown, score, label };
+    }
+
+    const BRAND_PALETTES = [
+      { name: 'Solar Spark', primary: '#FFDA65', secondary: '#303036', accent: '#F59E0B', surface: '#FFFBEB' },
+      { name: 'Nordic Slate', primary: '#38BDF8', secondary: '#0F172A', accent: '#818CF8', surface: '#F0F9FF' },
+      { name: 'Emerald Pulse', primary: '#34D399', secondary: '#064E3B', accent: '#10B981', surface: '#ECFDF5' },
+      { name: 'Electric Coral', primary: '#FB7185', secondary: '#27272A', accent: '#F43F5E', surface: '#FFF1F2' },
+      { name: 'Cyber Violet', primary: '#A78BFA', secondary: '#1E1B4B', accent: '#C084FC', surface: '#F5F3FF' },
+      { name: 'Amber Forge', primary: '#FBBF24', secondary: '#1C1917', accent: '#EA580C', surface: '#FEF3C7' }
+    ];
+
+    const TAGLINE_TEMPLATES = {
+      startups: [
+        'Build faster. Scale smarter with {name}.',
+        'The next-generation platform for modern teams.',
+        'Where bold ideas become effortless reality.',
+        'Powering tomorrow’s market leaders today.'
+      ],
+      creative: [
+        'Crafted with intention. Designed to resonate.',
+        'Elevate every story with {name}.',
+        'Where imagination meets timeless form.',
+        'Unmistakable creative identity for bold brands.'
+      ],
+      gaming: [
+        'Dominate every arena. Own the leaderboard.',
+        'Forged for speed, precision, and clutch plays.',
+        'Enter the grid as {name}.',
+        'No limits. Pure competitive energy.'
+      ],
+      fantasy: [
+        'A legend whispered across ancient realms.',
+        'Born of starlight, forged in myth.',
+        'The chronicle of {name} begins here.',
+        'Where destiny meets forgotten magic.'
+      ],
+      products: [
+        'Simpler workflows, zero friction.',
+        'Everything you need, one tap away.',
+        'Meet {name} — your daily unfair advantage.',
+        'Designed for speed, built for delight.'
+      ],
+      tech: [
+        'Intelligent infrastructure for the AI era.',
+        'Precision-engineered intelligence at scale.',
+        'Unlock exponential clarity with {name}.',
+        'Next-gen compute, effortlessly unified.'
+      ]
+    };
+
+    function generateBrandIdentity(name = 'Brand', category = 'startups') {
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const absHash = Math.abs(hash);
+      const palette = BRAND_PALETTES[absHash % BRAND_PALETTES.length];
+      const templates = TAGLINE_TEMPLATES[category] || TAGLINE_TEMPLATES.startups;
+      const taglines = templates.map((t) => t.replace('{name}', name));
+      const shapeVariant = absHash % 4;
+      return { palette, taglines, shapeVariant };
+    }
+
+    async function checkDomainLiveDNS(domain) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(
+          `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=NS`,
+          { headers: { Accept: 'application/dns-json' }, signal: controller.signal }
+        );
+        clearTimeout(timer);
+
+        if (!res.ok) return { status: 'unknown', note: 'Lookup unavailable' };
+        const data = await res.json();
+
+        if (data.Status === 3) {
+          return { status: 'available', note: 'Likely Available' };
+        }
+        if (data.Answer && data.Answer.length > 0) {
+          return { status: 'taken', note: 'Registered' };
+        }
+        const resA = await fetch(
+          `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=A`,
+          { headers: { Accept: 'application/dns-json' } }
+        );
+        const dataA = await resA.json();
+        if (dataA.Answer && dataA.Answer.length > 0) {
+          return { status: 'taken', note: 'Registered' };
+        }
+        return { status: 'available', note: 'Likely Available' };
+      } catch (_) {
+        return { status: 'unknown', note: 'Check Registrar' };
+      }
+    }
+
+    // ============================================================================
+    // 2. CUSTOM BRAND LOGO, ENHANCEMENT MODALS & BACKGROUND GEOMETRY
+    // ============================================================================
+
+    const BrandLogoMark = ({ name, palette, variant = 0, size = 48 }) => {
+      const initial = (name || 'N').charAt(0).toUpperCase();
+      return (
+        <div
+          style={{
+            width: size,
+            height: size,
+            background: `linear-gradient(135deg, ${palette.primary}, ${palette.accent})`,
+            color: palette.secondary
+          }}
+          className="rounded-2xl flex items-center justify-center shadow-md shrink-0 relative overflow-hidden select-none"
+        >
+          <svg
+            viewBox="0 0 48 48"
+            className="absolute inset-0 w-full h-full opacity-25"
+            fill="none"
+          >
+            {variant === 0 && <circle cx="38" cy="10" r="16" fill="#FFFFFF" />}
+            {variant === 1 && <polygon points="24,4 44,40 4,40" fill="#FFFFFF" />}
+            {variant === 2 && <rect x="22" y="-6" width="28" height="28" rx="8" transform="rotate(25 22 -6)" fill="#FFFFFF" />}
+            {variant === 3 && <path d="M0 32 Q24 12 48 32 L48 48 L0 48 Z" fill="#FFFFFF" />}
+          </svg>
+          <span
+            style={{ fontSize: Math.round(size * 0.48) }}
+            className="relative z-10 font-black tracking-tighter"
+          >
+            {initial}
+          </span>
+        </div>
+      );
+    };
+
+    const BrandPreviewModal = ({ item, darkMode, onClose, onCopy, onToggleSave, isSaved, onRemix }) => {
+      const identity = useMemo(
+        () => generateBrandIdentity(item.name, item.category),
+        [item.name, item.category]
+      );
+      const phonetics = useMemo(() => analyzePhonetics(item.name), [item.name]);
+      const [taglineIdx, setTaglineIdx] = useState(0);
+      const [domainResults, setDomainResults] = useState({});
+      const [checkingDomains, setCheckingDomains] = useState(false);
+
+      const cleanSlug = item.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const tlds = ['.com', '.io', '.ai', '.co', '.app'];
+
+      const runLiveDomainChecks = useCallback(async () => {
+        setCheckingDomains(true);
+        const initialMap = {};
+        tlds.forEach((tld) => {
+          initialMap[tld] = { status: 'loading', note: 'Checking...' };
+        });
+        setDomainResults(initialMap);
+
+        const checks = await Promise.all(
+          tlds.map(async (tld) => {
+            const result = await checkDomainLiveDNS(`${cleanSlug}${tld}`);
+            return [tld, result];
+          })
+        );
+
+        const finalMap = {};
+        checks.forEach(([tld, res]) => {
+          finalMap[tld] = res;
+        });
+        setDomainResults(finalMap);
+        setCheckingDomains(false);
+      }, [cleanSlug]);
+
+      useEffect(() => {
+        runLiveDomainChecks();
+      }, [runLiveDomainChecks]);
+
+      const saved = isSaved(item.name);
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div onClick={onClose} className="fixed inset-0 bg-black/50 backdrop-blur-xs" />
+          <div
+            className={`relative z-10 w-full max-w-2xl rounded-3xl p-5 sm:p-7 glass-blur-heavy border animate-card-enter max-h-[90vh] overflow-y-auto ${
+              darkMode
+                ? 'bg-[#1A1A22]/95 border-white/15 text-white shadow-2xl'
+                : 'bg-white/95 border-white text-[#303036] shadow-2xl'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3 mb-5">
+              <div className="flex items-center gap-3.5">
+                <BrandLogoMark
+                  name={item.name}
+                  palette={identity.palette}
+                  variant={identity.shapeVariant}
+                  size={52}
+                />
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-2xl font-extrabold tracking-tight">{item.name}</h2>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FFDA65]/25 text-[#B48200] dark:text-[#FFDA65]">
+                      {phonetics.score}/100 • {phonetics.label}
+                    </span>
+                  </div>
+                  <p className={`text-xs mt-0.5 ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                    {item.meta}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={onClose}
+                className="p-2 rounded-xl hover:bg-current/10 transition-colors"
+                aria-label="Close Brand Preview"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div
+              style={{
+                background: `linear-gradient(135deg, ${identity.palette.secondary}, #121218)`
+              }}
+              className="rounded-2xl p-5 mb-5 text-white relative overflow-hidden border border-white/10"
+            >
+              <div
+                style={{ background: identity.palette.primary }}
+                className="absolute -right-10 -top-10 w-36 h-36 rounded-full blur-3xl opacity-35 pointer-events-none"
+              />
+              <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2.5 mb-2">
+                    <BrandLogoMark
+                      name={item.name}
+                      palette={identity.palette}
+                      variant={identity.shapeVariant}
+                      size={34}
+                    />
+                    <span className="text-lg font-bold tracking-tight">{item.name}</span>
+                  </div>
+                  <p className="text-sm sm:text-base text-white/90 font-medium max-w-md">
+                    “{identity.taglines[taglineIdx]}”
+                  </p>
+                </div>
+                <button
+                  onClick={() => setTaglineIdx((i) => (i + 1) % identity.taglines.length)}
+                  className="self-start sm:self-center shrink-0 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  New Tagline
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+              <div
+                className={`rounded-2xl p-4 border ${
+                  darkMode ? 'bg-white/[0.04] border-white/10' : 'bg-[#F8F8FA] border-[#E8E8EE]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-xs font-bold flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5 text-[#FFDA65]" />
+                    Suggested Palette
+                  </span>
+                  <span className={`text-[11px] ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                    {identity.palette.name}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    { label: 'Primary', hex: identity.palette.primary },
+                    { label: 'Accent', hex: identity.palette.accent },
+                    { label: 'Dark', hex: identity.palette.secondary },
+                    { label: 'Tint', hex: identity.palette.surface }
+                  ].map((swatch) => (
+                    <button
+                      key={swatch.label}
+                      onClick={() => onCopy({ id: swatch.hex, name: swatch.hex })}
+                      className="group flex flex-col items-center gap-1.5 text-center"
+                      title={`Copy ${swatch.hex}`}
+                    >
+                      <span
+                        style={{ backgroundColor: swatch.hex }}
+                        className="w-full h-10 rounded-xl border border-black/10 shadow-xs group-hover:scale-105 transition-transform"
+                      />
+                      <span className="text-[10px] font-mono opacity-80">{swatch.hex}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                className={`rounded-2xl p-4 border flex flex-col justify-between ${
+                  darkMode ? 'bg-white/[0.04] border-white/10' : 'bg-[#F8F8FA] border-[#E8E8EE]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold flex items-center gap-1.5">
+                    <Volume2 className="w-3.5 h-3.5 text-[#FFDA65]" />
+                    Phonetics & Memorability
+                  </span>
+                  <span className="text-xs font-extrabold text-[#EAB308]">{phonetics.score}/100</span>
+                </div>
+                <p className="text-lg font-bold tracking-wide my-1">{phonetics.breakdown}</p>
+                <div className="space-y-1.5 mt-2">
+                  <div className="w-full h-2 rounded-full bg-current/10 overflow-hidden">
+                    <div
+                      style={{ width: `${phonetics.score}%` }}
+                      className="h-full rounded-full bg-[#FFDA65] transition-all duration-500"
+                    />
+                  </div>
+                  <div className={`flex justify-between text-[11px] ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                    <span>{phonetics.syllables} {phonetics.syllables === 1 ? 'syllable' : 'syllables'}</span>
+                    <span>{item.name.length} letters • {phonetics.label}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              className={`rounded-2xl p-4 border mb-5 ${
+                darkMode ? 'bg-white/[0.04] border-white/10' : 'bg-[#F8F8FA] border-[#E8E8EE]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div>
+                  <span className="text-xs font-bold flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-[#FFDA65]" />
+                    Live Domain Check (Free Public DNS — No API Key)
+                  </span>
+                  <p className={`text-[11px] mt-0.5 ${darkMode ? 'text-[#8E8E9E]' : 'text-[#767684]'}`}>
+                    Real-time DNS lookup via Google Public DoH. Click any TLD to verify on registrar.
+                  </p>
+                </div>
+                <button
+                  onClick={runLiveDomainChecks}
+                  disabled={checkingDomains}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-current/10 hover:bg-current/15 flex items-center gap-1 transition-colors"
+                >
+                  <RefreshCw className={`w-3 h-3 ${checkingDomains ? 'animate-spin' : ''}`} />
+                  Recheck
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3.5">
+                {tlds.map((tld) => {
+                  const res = domainResults[tld] || { status: 'loading', note: '...' };
+                  const fullDomain = `${cleanSlug}${tld}`;
+                  return (
+                    <a
+                      key={tld}
+                      href={`https://www.namecheap.com/domains/registration/results/?domain=${encodeURIComponent(fullDomain)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`p-2.5 rounded-xl border flex flex-col justify-between gap-1 transition-all hover:scale-[1.02] ${
+                        res.status === 'available'
+                          ? darkMode
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : res.status === 'taken'
+                          ? darkMode
+                            ? 'bg-white/[0.03] border-white/10 text-[#9A9AAA]'
+                            : 'bg-white border-[#E4E4EA] text-[#7A7A86]'
+                          : darkMode
+                          ? 'bg-white/[0.04] border-white/10 text-[#C0C0CE]'
+                          : 'bg-white border-[#E4E4EA] text-[#5A5A66]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">{tld}</span>
+                        {res.status === 'loading' && <Loader2 className="w-3.5 h-3.5 animate-spin opacity-70" />}
+                        {res.status === 'available' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />}
+                        {res.status === 'taken' && <XCircle className="w-3.5 h-3.5 opacity-60" />}
+                        {res.status === 'unknown' && <ExternalLink className="w-3 h-3 opacity-60" />}
+                      </div>
+                      <span className="text-[10px] font-medium truncate">{res.note}</span>
+                    </a>
+                  );
+                })}
+              </div>
+
+              <div className="pt-2.5 border-t border-current/10 flex items-center gap-2 flex-wrap">
+                <span className={`text-[11px] font-semibold flex items-center gap-1 ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                  <AtSign className="w-3 h-3" />
+                  Check @{cleanSlug}:
+                </span>
+                {[
+                  { label: 'X / Twitter', url: `https://x.com/${cleanSlug}` },
+                  { label: 'GitHub', url: `https://github.com/${cleanSlug}` },
+                  { label: 'Instagram', url: `https://instagram.com/${cleanSlug}` },
+                  { label: 'Porkbun', url: `https://porkbun.com/checkout/search?q=${cleanSlug}` }
+                ].map((social) => (
+                  <a
+                    key={social.label}
+                    href={social.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                      darkMode ? 'bg-white/[0.07] hover:bg-white/[0.14] text-white' : 'bg-white hover:bg-black/5 border border-[#E4E4EA] text-[#303036]'
+                    }`}
+                  >
+                    {social.label}
+                    <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onCopy(item)}
+                  className="px-4 py-2.5 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] text-[#282830] font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all"
+                >
+                  <Copy className="w-4 h-4" />
+                  Copy Name
+                </button>
+                <button
+                  onClick={() => onToggleSave(item)}
+                  className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all ${
+                    saved
+                      ? 'bg-[#FFDA65]/20 border-[#FFDA65] text-[#D4A017] dark:text-[#FFDA65]'
+                      : darkMode
+                      ? 'bg-white/[0.06] border-white/12 text-white hover:bg-white/[0.12]'
+                      : 'bg-white border-[#E2E2E8] text-[#303036] hover:bg-[#F5F5F7]'
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${saved ? 'fill-[#FFDA65] text-[#FFDA65]' : ''}`} />
+                  {saved ? 'Saved' : 'Save'}
+                </button>
+              </div>
+              <button
+                onClick={() => {
+                  onClose();
+                  onRemix(item);
+                }}
+                className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all ${
+                  darkMode
+                    ? 'bg-white/[0.06] border-white/12 text-white hover:bg-white/[0.12]'
+                    : 'bg-white border-[#E2E2E8] text-[#303036] hover:bg-[#F5F5F7]'
+                }`}
+              >
+                <Shuffle className="w-4 h-4" />
+                Remix Variations
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const BrandSheetTemplateModal = ({ savedNames, darkMode, onClose, onExportCSV, showToast }) => {
+      const [projectTitle, setProjectTitle] = useState('Brand Name Shortlist');
+      const [projectSubtitle, setProjectSubtitle] = useState(
+        'Curated naming candidates, phonetic analysis, and visual direction.'
+      );
+      const [sheetTheme, setSheetTheme] = useState('light');
+      const sheetRef = useRef(null);
+
+      const handlePrintPDF = () => {
+        window.print();
+        showToast('Opening Print / Save as PDF dialog...');
+      };
+
+      const handleDownloadHTML = () => {
+        const isDarkSheet = sheetTheme === 'dark';
+        const cardsHtml = savedNames
+          .map((item) => {
+            const id = generateBrandIdentity(item.name, item.category);
+            const ph = analyzePhonetics(item.name);
+            const slug = item.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+            return `
+              <div style="border:1px solid ${isDarkSheet ? '#2c2c38' : '#e5e7eb'};border-radius:16px;padding:20px;background:${isDarkSheet ? '#1c1c24' : '#ffffff'};page-break-inside:avoid;">
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+                  <div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,${id.palette.primary},${id.palette.accent});color:${id.palette.secondary};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;">
+                    ${item.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <div style="font-size:20px;font-weight:800;">${item.name}</div>
+                    <div style="font-size:12px;opacity:0.7;">${item.meta} • ${ph.breakdown} (${ph.score}/100)</div>
+                  </div>
+                </div>
+                <p style="font-size:13px;opacity:0.85;margin:0 0 14px 0;">“${id.taglines[0]}”</p>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <div style="display:flex;gap:6px;">
+                    ${[id.palette.primary, id.palette.accent, id.palette.secondary]
+                      .map(
+                        (hex) =>
+                          `<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-family:monospace;padding:3px 7px;border-radius:6px;background:${isDarkSheet ? '#262632' : '#f4f4f6'};"><span style="width:10px;height:10px;border-radius:3px;background:${hex};display:inline-block;"></span>${hex}</span>`
+                      )
+                      .join('')}
+                  </div>
+                  <span style="font-size:11px;opacity:0.7;">${slug}.com / ${slug}.io</span>
+                </div>
+              </div>`;
+          })
+          .join('');
+
+        const htmlDoc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${projectTitle} — Namer Online Brand Sheet</title>
+  <style>
+    body { margin:0; padding:40px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:${isDarkSheet ? '#121216' : '#f8f9fb'}; color:${isDarkSheet ? '#ffffff' : '#282830'}; }
+    .container { max-width: 960px; margin: 0 auto; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap:18px; margin-top:28px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #FFDA65;padding-bottom:18px;">
+      <div>
+        <div style="font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#D4A017;">Namer Online • Brand Pitch Sheet</div>
+        <h1 style="margin:6px 0 4px 0;font-size:32px;font-weight:900;">${projectTitle}</h1>
+        <p style="margin:0;opacity:0.75;font-size:14px;">${projectSubtitle}</p>
+      </div>
+      <div style="text-align:right;font-size:12px;opacity:0.65;">
+        <div>${savedNames.length} Shortlisted Names</div>
+        <div>${new Date().toLocaleDateString()}</div>
+      </div>
+    </div>
+    <div class="grid">${cardsHtml}</div>
+  </div>
+</body>
+</html>`;
+
+        const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${projectTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-brand-sheet.html`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Downloaded standalone Brand Sheet HTML!');
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 overflow-y-auto print:static print:p-0 print:block">
+          <div
+            onClick={onClose}
+            className="fixed inset-0 bg-black/55 backdrop-blur-xs print:hidden"
+          />
+          <div
+            className={`relative z-10 w-full max-w-4xl rounded-3xl glass-blur-heavy border animate-card-enter max-h-[92vh] flex flex-col overflow-hidden print:max-h-none print:border-none print:shadow-none print:rounded-none ${
+              darkMode
+                ? 'bg-[#181820]/98 border-white/15 text-white shadow-2xl'
+                : 'bg-white/98 border-white text-[#303036] shadow-2xl'
+            }`}
+          >
+            <div className="px-5 py-4 border-b border-current/10 flex flex-wrap items-center justify-between gap-3 print:hidden">
+              <div className="flex items-center gap-2.5">
+                <FileText className="w-5 h-5 text-[#FFDA65]" />
+                <div>
+                  <h2 className="text-base font-bold">Brand Sheet Template Preview</h2>
+                  <p className={`text-[11px] ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                    Customize your pitch sheet below, then save as PDF or download HTML.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <div
+                  className={`flex items-center p-0.5 rounded-xl border text-xs font-semibold ${
+                    darkMode ? 'bg-white/[0.06] border-white/10' : 'bg-[#F3F3F6] border-[#E2E2E8]'
+                  }`}
+                >
+                  <button
+                    onClick={() => setSheetTheme('light')}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                      sheetTheme === 'light' ? 'bg-white text-[#282830] shadow-xs' : 'opacity-70'
+                    }`}
+                  >
+                    Light Sheet
+                  </button>
+                  <button
+                    onClick={() => setSheetTheme('dark')}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                      sheetTheme === 'dark' ? 'bg-[#282830] text-[#FFDA65] shadow-xs' : 'opacity-70'
+                    }`}
+                  >
+                    Dark Sheet
+                  </button>
+                </div>
+                <button
+                  onClick={onClose}
+                  className="p-2 rounded-xl hover:bg-current/10 transition-colors"
+                  aria-label="Close Brand Sheet Preview"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-b border-current/10 grid grid-cols-1 sm:grid-cols-2 gap-3 print:hidden">
+              <input
+                type="text"
+                value={projectTitle}
+                onChange={(e) => setProjectTitle(e.target.value)}
+                placeholder="Project / Pitch Title"
+                className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold outline-none border ${
+                  darkMode
+                    ? 'bg-white/[0.06] border-white/12 text-white'
+                    : 'bg-[#F5F5F7] border-[#E4E4E8] text-[#303036]'
+                }`}
+              />
+              <input
+                type="text"
+                value={projectSubtitle}
+                onChange={(e) => setProjectSubtitle(e.target.value)}
+                placeholder="Subtitle or notes"
+                className={`px-3 py-2 rounded-xl text-xs sm:text-sm outline-none border ${
+                  darkMode
+                    ? 'bg-white/[0.06] border-white/12 text-white'
+                    : 'bg-[#F5F5F7] border-[#E4E4E8] text-[#303036]'
+                }`}
+              />
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-black/5 dark:bg-black/30 print:p-0 print:bg-transparent print:overflow-visible">
+              <div
+                ref={sheetRef}
+                id="printable-brand-sheet"
+                className={`rounded-2xl p-6 sm:p-8 shadow-lg border transition-colors print:shadow-none print:border-none print:rounded-none ${
+                  sheetTheme === 'dark'
+                    ? 'bg-[#141419] border-white/10 text-white'
+                    : 'bg-white border-[#E6E6EE] text-[#282830]'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 mb-6 border-b-2 border-[#FFDA65]">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#D4A017] mb-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Namer Online • Executive Brand Sheet
+                    </div>
+                    <h1 className="text-2xl sm:text-3xl font-black tracking-tight">{projectTitle}</h1>
+                    <p className={`text-xs sm:text-sm mt-1 ${sheetTheme === 'dark' ? 'text-[#A0A0B0]' : 'text-[#646472]'}`}>
+                      {projectSubtitle}
+                    </p>
+                  </div>
+                  <div className={`text-xs sm:text-right shrink-0 ${sheetTheme === 'dark' ? 'text-[#8E8E9E]' : 'text-[#767684]'}`}>
+                    <div className="font-bold text-current">{savedNames.length} Candidates</div>
+                    <div>Generated {new Date().toLocaleDateString()}</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {savedNames.map((item, idx) => {
+                    const id = generateBrandIdentity(item.name, item.category);
+                    const ph = analyzePhonetics(item.name);
+                    const slug = item.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+                    return (
+                      <div
+                        key={item.name}
+                        className={`rounded-2xl p-4 sm:p-5 border break-inside-avoid ${
+                          sheetTheme === 'dark'
+                            ? 'bg-[#1D1D26] border-white/10'
+                            : 'bg-[#FAFAFC] border-[#E8E8EE]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3 mb-3">
+                          <div className="flex items-center gap-3">
+                            <BrandLogoMark
+                              name={item.name}
+                              palette={id.palette}
+                              variant={id.shapeVariant}
+                              size={44}
+                            />
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <h3 className="text-lg font-extrabold tracking-tight">{item.name}</h3>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFDA65] text-[#282830]">
+                                  #{idx + 1}
+                                </span>
+                              </div>
+                              <p className={`text-[11px] ${sheetTheme === 'dark' ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                                {ph.breakdown} • {ph.syllables} syl • Score {ph.score}/100
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className={`text-xs italic mb-3.5 ${sheetTheme === 'dark' ? 'text-[#D0D0DC]' : 'text-[#484854]'}`}>
+                          “{id.taglines[0]}”
+                        </p>
+
+                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-current/10 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            {[id.palette.primary, id.palette.accent, id.palette.secondary].map((hex) => (
+                              <span
+                                key={hex}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${
+                                  sheetTheme === 'dark' ? 'bg-white/[0.07]' : 'bg-white border border-[#E6E6EE]'
+                                }`}
+                              >
+                                <span
+                                  style={{ backgroundColor: hex }}
+                                  className="w-2.5 h-2.5 rounded-xs inline-block"
+                                />
+                                {hex}
+                              </span>
+                            ))}
+                          </div>
+                          <span className={`text-[10px] font-medium ${sheetTheme === 'dark' ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                            {slug}.com • {slug}.io
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-4 border-t border-current/10 flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+              <button
+                onClick={onExportCSV}
+                className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all ${
+                  darkMode
+                    ? 'bg-white/[0.06] border-white/12 text-white hover:bg-white/[0.12]'
+                    : 'bg-white border-[#E2E2E8] text-[#303036] hover:bg-[#F5F5F7]'
+                }`}
+              >
+                <Download className="w-4 h-4" />
+                Export CSV
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleDownloadHTML}
+                  className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all ${
+                    darkMode
+                      ? 'bg-white/[0.06] border-white/12 text-white hover:bg-white/[0.12]'
+                      : 'bg-white border-[#E2E2E8] text-[#303036] hover:bg-[#F5F5F7]'
+                  }`}
+                >
+                  <FileText className="w-4 h-4 text-[#FFDA65]" />
+                  Download HTML
+                </button>
+                <button
+                  onClick={handlePrintPDF}
+                  className="px-5 py-2.5 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] text-[#282830] font-bold text-xs sm:text-sm flex items-center gap-2 shadow-md transition-all"
+                >
+                  <Printer className="w-4 h-4" />
+                  Print / Save as PDF
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const BrandLogo = ({ darkMode }) => (
+      <div className="flex items-center gap-2.5 select-none">
+        <div className="relative flex items-center justify-center w-8 h-8">
+          <svg viewBox="0 0 36 36" className="w-8 h-8 drop-shadow-sm" fill="none">
+            <path
+              d="M7 9.5C7 7.567 8.567 6 10.5 6H12.2C13.45 6 14.6 6.67 15.22 7.75L22.8 20.9V9.5C22.8 7.567 24.367 6 26.3 6C28.233 6 29.8 7.567 29.8 9.5V26.5C29.8 28.433 28.233 30 26.3 30H24.6C23.35 30 22.2 29.33 21.58 28.25L14 15.1V26.5C14 28.433 12.433 30 10.5 30C8.567 30 7 28.433 7 26.5V9.5Z"
+              fill="#FFDA65"
+            />
+            <path
+              d="M14 15.1L21.58 28.25C22.2 29.33 23.35 30 24.6 30H26.3C28.233 30 29.8 28.433 29.8 26.5V22.5L14 15.1Z"
+              fill="#F5C33B"
+              fillOpacity="0.65"
+            />
+          </svg>
+        </div>
+        <span
+          className={`text-lg font-bold tracking-tight transition-colors duration-300 ${
+            darkMode ? 'text-white' : 'text-[#303036]'
+          }`}
+        >
+          Namer Online
+        </span>
+      </div>
+    );
+
+    const BackgroundGeometry = ({ darkMode }) => (
+      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0 transition-colors duration-500">
+        <div
+          className="absolute -top-24 -right-24 w-[520px] h-[520px] rounded-full blur-[110px] transition-opacity duration-500"
+          style={{
+            background: darkMode
+              ? 'radial-gradient(circle, rgba(255,218,101,0.22) 0%, rgba(255,218,101,0) 70%)'
+              : 'radial-gradient(circle, rgba(255,218,101,0.38) 0%, rgba(255,218,101,0) 70%)'
+          }}
+        />
+        <div
+          className="absolute -bottom-32 -left-24 w-[480px] h-[480px] rounded-full blur-[100px] transition-opacity duration-500"
+          style={{
+            background: darkMode
+              ? 'radial-gradient(circle, rgba(255,218,101,0.18) 0%, rgba(255,218,101,0) 70%)'
+              : 'radial-gradient(circle, rgba(255,218,101,0.34) 0%, rgba(255,218,101,0) 70%)'
+          }}
+        />
+        <svg
+          viewBox="0 0 220 220"
+          className="absolute -top-20 left-[54%] w-40 h-40 md:w-52 md:h-52 opacity-90 transition-transform duration-700 animate-float-slow"
+        >
+          <path
+            d="M110 14 L190 60 Q204 68 204 84 L204 156 Q204 172 190 180 L110 206 Q96 210 82 202 L26 164 Q14 156 14 140 L14 68 Q14 52 28 44 L96 14 Q103 10 110 14 Z"
+            fill="#FFDA65"
+            opacity={darkMode ? '0.88' : '0.92'}
+          />
+        </svg>
+        <svg
+          viewBox="0 0 240 240"
+          className="absolute top-12 -right-14 md:-right-8 w-56 h-56 md:w-72 md:h-72 animate-float-delayed"
+        >
+          <path
+            d="M120 15 L205 64 Q222 74 222 94 L222 156 Q222 176 205 186 L120 225 Q103 233 86 223 L35 186 Q18 176 18 156 L18 94 Q18 74 35 64 L103 15 Q111 10 120 15 Z"
+            fill="#FFDA65"
+            opacity={darkMode ? '0.9' : '0.95'}
+          />
+        </svg>
+        <svg
+          viewBox="0 0 240 240"
+          className="absolute top-52 right-12 md:right-28 w-56 h-56 md:w-72 md:h-72 transition-all duration-500"
+        >
+          <path
+            d="M120 18 L202 65 Q218 74 218 92 L218 152 Q218 170 202 179 L120 222 Q104 230 88 221 L38 179 Q22 170 22 152 L22 92 Q22 74 38 65 L104 18 Q112 13 120 18 Z"
+            fill={darkMode ? '#2C2C35' : '#EFEFF2'}
+            stroke={darkMode ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.7)'}
+            strokeWidth="2"
+            opacity={darkMode ? '0.68' : '0.85'}
+          />
+        </svg>
+        <svg
+          viewBox="0 0 240 240"
+          className="absolute bottom-14 -left-16 md:-left-10 w-60 h-60 md:w-72 md:h-72 animate-float-slow"
+        >
+          <path
+            d="M120 15 L205 64 Q222 74 222 94 L222 156 Q222 176 205 186 L120 225 Q103 233 86 223 L35 186 Q18 176 18 156 L18 94 Q18 74 35 64 L103 15 Q111 10 120 15 Z"
+            fill="#FFDA65"
+            opacity={darkMode ? '0.88' : '0.95'}
+          />
+        </svg>
+        <svg
+          viewBox="0 0 220 220"
+          className="absolute bottom-40 left-16 md:left-24 w-48 h-48 md:w-60 md:h-60 transition-all duration-500"
+        >
+          <path
+            d="M110 14 L188 58 Q202 66 202 82 L202 146 Q202 162 188 170 L110 206 Q96 212 82 204 L32 170 Q18 162 18 146 L18 82 Q18 66 32 58 L96 14 Q103 10 110 14 Z"
+            fill={darkMode ? '#262630' : '#F2F2F5'}
+            stroke={darkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.8)'}
+            strokeWidth="2"
+            opacity={darkMode ? '0.62' : '0.8'}
+          />
+        </svg>
+        <svg
+          viewBox="0 0 200 200"
+          className="hidden md:block absolute -bottom-24 left-[36%] w-48 h-48 opacity-80"
+        >
+          <path
+            d="M100 12 L172 54 Q186 62 186 78 L186 132 Q186 148 172 156 L100 188 Q88 194 76 187 L28 156 Q14 148 14 132 L14 78 Q14 62 28 54 L88 12 Q94 9 100 12 Z"
+            fill="#FFDA65"
+            opacity={darkMode ? '0.45' : '0.75'}
+          />
+        </svg>
+      </div>
+    );
+
+    // ============================================================================
+    // 3. MAIN APPLICATION COMPONENT
+    // ============================================================================
+
+    function App() {
+      const [darkMode, setDarkMode] = useState(() => {
+        try {
+          const stored = localStorage.getItem('namer_theme');
+          if (stored) return stored === 'dark';
+        } catch (_) {}
+        return false;
+      });
+
+      const [savedNames, setSavedNames] = useState(() => {
+        try {
+          const stored = localStorage.getItem('namer_saved');
+          if (stored) return JSON.parse(stored);
+        } catch (_) {}
+        return INITIAL_SAVED;
+      });
+
+      const [history, setHistory] = useState(() => {
+        try {
+          const stored = localStorage.getItem('namer_history');
+          if (stored) return JSON.parse(stored);
+        } catch (_) {}
+        return [
+          { keywords: 'nova, tech', category: 'startups', timestamp: Date.now() - 1800000 },
+          { keywords: 'aero, bloom', category: 'creative', timestamp: Date.now() - 3600000 }
+        ];
+      });
+
+      const [activeTab, setActiveTab] = useState('generator');
+      const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+      const [signInModalOpen, setSignInModalOpen] = useState(false);
+      const [signedInUser, setSignedInUser] = useState(null);
+      const [authEmail, setAuthEmail] = useState('');
+      const [previewItem, setPreviewItem] = useState(null);
+      const [brandSheetOpen, setBrandSheetOpen] = useState(false);
+
+      const [keywords, setKeywords] = useState('');
+      const [category, setCategory] = useState('startups');
+      const [activeStyles, setActiveStyles] = useState(['Modern']);
+      const [lengthId, setLengthId] = useState('medium');
+      const [results, setResults] = useState(INITIAL_SHOWCASE_RESULTS);
+      const [generationKey, setGenerationKey] = useState(0);
+      const [isGenerating, setIsGenerating] = useState(false);
+      const [remixTarget, setRemixTarget] = useState(null);
+      const [sortAlphabetical, setSortAlphabetical] = useState(false);
+      const [copiedId, setCopiedId] = useState(null);
+
+      const [toast, setToast] = useState({ visible: false, message: '' });
+      const toastTimerRef = useRef(null);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('namer_theme', darkMode ? 'dark' : 'light');
+        } catch (_) {}
+        document.documentElement.classList.toggle('dark', darkMode);
+      }, [darkMode]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('namer_saved', JSON.stringify(savedNames));
+        } catch (_) {}
+      }, [savedNames]);
+
+      useEffect(() => {
+        const handleStorageSync = (e) => {
+          if (e.key === 'namer_saved' && e.newValue) {
+            try {
+              setSavedNames(JSON.parse(e.newValue));
+            } catch (_) {}
+          }
+          if (e.key === 'namer_theme' && e.newValue) {
+            setDarkMode(e.newValue === 'dark');
+          }
+        };
+        window.addEventListener('storage', handleStorageSync);
+        return () => window.removeEventListener('storage', handleStorageSync);
+      }, []);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('namer_history', JSON.stringify(history.slice(0, 8)));
+        } catch (_) {}
+      }, [history]);
+
+      const showToast = useCallback((message) => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        setToast({ visible: true, message });
+        toastTimerRef.current = setTimeout(() => {
+          setToast((prev) => ({ ...prev, visible: false }));
+        }, 2500);
+      }, []);
+
+      const handleCopy = useCallback(
+        async (item) => {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(item.name);
+            } else {
+              const textArea = document.createElement('textarea');
+              textArea.value = item.name;
+              textArea.style.position = 'fixed';
+              textArea.style.opacity = '0';
+              document.body.appendChild(textArea);
+              textArea.select();
+              document.execCommand('copy');
+              document.body.removeChild(textArea);
+            }
+            setCopiedId(item.id);
+            showToast(`Copied "${item.name}" to clipboard!`);
+            setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1400);
+          } catch (_) {
+            showToast(`Copied "${item.name}" to clipboard!`);
+          }
+        },
+        [showToast]
+      );
+
+      const isSaved = useCallback(
+        (nameStr) => savedNames.some((s) => s.name.toLowerCase() === nameStr.toLowerCase()),
+        [savedNames]
+      );
+
+      const toggleSave = useCallback(
+        (item) => {
+          setSavedNames((prev) => {
+            const exists = prev.some((s) => s.name.toLowerCase() === item.name.toLowerCase());
+            if (exists) {
+              showToast(`Removed "${item.name}" from Saved Names`);
+              return prev.filter((s) => s.name.toLowerCase() !== item.name.toLowerCase());
+            } else {
+              showToast(`Saved "${item.name}" to Favorites!`);
+              return [{ ...item, savedAt: Date.now() }, ...prev];
+            }
+          });
+        },
+        [showToast]
+      );
+
+      const toggleStyle = (style) => {
+        setActiveStyles((prev) => {
+          if (prev.includes(style)) {
+            return prev.length > 1 ? prev.filter((s) => s !== style) : prev;
+          }
+          return [...prev, style];
+        });
+      };
+
+      const handleGenerate = useCallback(
+        (overrides = {}) => {
+          const targetKeywords = overrides.keywords !== undefined ? overrides.keywords : keywords;
+          const targetCategory = overrides.category !== undefined ? overrides.category : category;
+          const targetStyles = overrides.styles !== undefined ? overrides.styles : activeStyles;
+          const targetLength = overrides.lengthId !== undefined ? overrides.lengthId : lengthId;
+          const targetRemix = overrides.remixBase !== undefined ? overrides.remixBase : null;
+
+          setIsGenerating(true);
+          setRemixTarget(targetRemix);
+
+          setTimeout(() => {
+            const fresh = generateNamesEngine({
+              keywords: targetKeywords,
+              categoryId: targetCategory,
+              activeStyles: targetStyles,
+              lengthId: targetLength,
+              count: 12,
+              remixBase: targetRemix
+            });
+
+            setResults(fresh);
+            setGenerationKey((k) => k + 1);
+            setIsGenerating(false);
+
+            if (targetKeywords.trim() && !targetRemix) {
+              setHistory((prev) => {
+                const filtered = prev.filter(
+                  (h) => h.keywords.toLowerCase() !== targetKeywords.trim().toLowerCase()
+                );
+                return [
+                  { keywords: targetKeywords.trim(), category: targetCategory, timestamp: Date.now() },
+                  ...filtered
+                ].slice(0, 8);
+              });
+            }
+          }, 160);
+        },
+        [keywords, category, activeStyles, lengthId]
+      );
+
+      const handleRemix = useCallback(
+        (item) => {
+          setActiveTab('generator');
+          setSavedDrawerOpen(false);
+          handleGenerate({
+            keywords: item.name,
+            category: item.category || category,
+            remixBase: item.name
+          });
+          showToast(`Remixing variations for "${item.name}"`);
+        },
+        [category, handleGenerate, showToast]
+      );
+
+      const handleExportSaved = () => {
+        if (savedNames.length === 0) return;
+        const csvRows = [
+          ['Name', 'Metadata', 'Category'],
+          ...savedNames.map((s) => [s.name, s.meta, s.category || 'general'])
+        ];
+        const csvString = csvRows.map((r) => r.map((v) => `"${v}"`).join(',')).join('\n');
+        const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'namer-online-saved.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`Exported ${savedNames.length} saved names to CSV!`);
+      };
+
+      const displayedResults = useMemo(() => {
+        if (!sortAlphabetical) return results;
+        return [...results].sort((a, b) => a.name.localeCompare(b.name));
+      }, [results, sortAlphabetical]);
+
+      const handleSignInSubmit = (e) => {
+        e.preventDefault();
+        if (!authEmail.trim()) return;
+        const namePart = authEmail.split('@')[0];
+        setSignedInUser({ email: authEmail.trim(), name: cap(namePart) });
+        setSignInModalOpen(false);
+        setAuthEmail('');
+        showToast(`Welcome back, ${cap(namePart)}!`);
+      };
+
+      const launchPreset = ({ seed = '', cat = 'startups', style = 'Modern', len = 'medium' }) => {
+        setKeywords(seed);
+        setCategory(cat);
+        setActiveStyles([style]);
+        setLengthId(len);
+        setActiveTab('generator');
+        handleGenerate({ keywords: seed, category: cat, styles: [style], lengthId: len, remixBase: null });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      const glassNavClass = darkMode
+        ? 'bg-[#16161C]/75 border-b border-white/[0.08] shadow-[0_4px_24px_rgba(0,0,0,0.35)]'
+        : 'bg-white/75 border-b border-white/60 shadow-[0_4px_24px_rgba(48,48,54,0.04)]';
+
+      const glassPanelClass = darkMode
+        ? 'bg-[#1E1E26]/65 border border-white/[0.1] shadow-[0_12px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]'
+        : 'bg-white/70 border border-white/75 shadow-[0_12px_36px_rgba(48,48,54,0.06),inset_0_1px_0_rgba(255,255,255,0.9)]';
+
+      const glassCardClass = darkMode
+        ? 'bg-[#202029]/65 border border-white/[0.09] hover:border-[#FFDA65]/40 shadow-[0_8px_24px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.1)]'
+        : 'bg-white/75 border border-white/80 hover:border-[#FFDA65]/70 shadow-[0_6px_22px_rgba(48,48,54,0.05),inset_0_1px_0_rgba(255,255,255,0.95)]';
+
+      const glassInputClass = darkMode
+        ? 'bg-[#2A2A35]/70 border border-white/[0.1] text-white placeholder-[#8E8E9E] focus:border-[#FFDA65]/70 focus:ring-2 focus:ring-[#FFDA65]/20'
+        : 'bg-[#F5F5F7]/80 border border-[#E4E4E8] text-[#303036] placeholder-[#8A8A96] focus:bg-white focus:border-[#FFDA65] focus:ring-2 focus:ring-[#FFDA65]/30';
+
+      const glassControlBtnClass = darkMode
+        ? 'bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[#D8D8E0]'
+        : 'bg-white/85 hover:bg-white border border-[#E5E5EA] text-[#4A4A54]';
+
+      return (
+        <div
+          className={`min-h-screen relative flex flex-col font-sans selection:bg-[#FFDA65] selection:text-[#303036] transition-colors duration-500 ${
+            darkMode ? 'bg-[#121216] text-white' : 'bg-[#FFFFFF] text-[#303036]'
+          }`}
+        >
+          <BackgroundGeometry darkMode={darkMode} />
+
+          {/* HEADER / NAV BAR */}
+          <header className={`sticky top-0 z-40 glass-blur transition-colors duration-300 ${glassNavClass}`}>
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+              <button
+                onClick={() => setActiveTab('generator')}
+                className="focus:outline-none hover:opacity-90 transition-opacity"
+                aria-label="Namer Online Home"
+              >
+                <BrandLogo darkMode={darkMode} />
+              </button>
+
+              <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
+                {[
+                  { id: 'generator', label: 'Generator' },
+                  { id: 'saved', label: `Saved Names (${savedNames.length})` },
+                  { id: 'categories', label: 'Categories' },
+                  { id: 'trends', label: 'Trends' }
+                ].map((link) => {
+                  const active = activeTab === link.id;
+                  return (
+                    <button
+                      key={link.id}
+                      onClick={() => setActiveTab(link.id)}
+                      className={`relative py-1 transition-colors duration-200 ${
+                        active
+                          ? darkMode
+                            ? 'text-white font-semibold'
+                            : 'text-[#303036] font-semibold'
+                          : darkMode
+                          ? 'text-[#A0A0B0] hover:text-white'
+                          : 'text-[#5C5C68] hover:text-[#303036]'
+                      }`}
+                    >
+                      {link.label}
+                      {active && (
+                        <span className="absolute -bottom-1 left-0 right-0 h-0.5 rounded-full bg-[#FFDA65]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="flex items-center gap-2 sm:gap-3">
+                <button
+                  onClick={() => setDarkMode((d) => !d)}
+                  aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className={`relative flex items-center gap-1.5 p-1 rounded-full border transition-all duration-300 ${
+                    darkMode
+                      ? 'bg-white/[0.08] border-white/[0.12]'
+                      : 'bg-[#F3F3F6] border-[#E2E2E8]'
+                  }`}
+                >
+                  <span
+                    className={`flex items-center justify-center w-6 h-6 rounded-full transition-all duration-300 ${
+                      !darkMode
+                        ? 'bg-white text-[#303036] shadow-sm'
+                        : 'text-[#8E8E9E] hover:text-white'
+                    }`}
+                  >
+                    <Sun className="w-3.5 h-3.5" />
+                  </span>
+                  <span
+                    className={`flex items-center justify-center w-6 h-6 rounded-full transition-all duration-300 ${
+                      darkMode
+                        ? 'bg-[#2C2C38] text-[#FFDA65] shadow-sm'
+                        : 'text-[#8A8A96] hover:text-[#303036]'
+                    }`}
+                  >
+                    <Moon className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => setSavedDrawerOpen(true)}
+                  className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-sm font-medium transition-all duration-200 ${
+                    darkMode
+                      ? 'text-[#E0E0E8] hover:bg-white/[0.08]'
+                      : 'text-[#303036] hover:bg-black/[0.04]'
+                  }`}
+                  aria-label="Open Saved Names"
+                >
+                  <Heart
+                    className={`w-4 h-4 transition-colors ${
+                      savedNames.length > 0 ? 'text-[#FFDA65] fill-[#FFDA65]' : ''
+                    }`}
+                  />
+                  <span className="hidden sm:inline">Saved ({savedNames.length})</span>
+                  <span className="sm:hidden text-xs">Saved</span>
+                  {savedNames.length > 0 && (
+                    <span className="sm:hidden -mt-3 -ml-1 px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-[#FFDA65] text-[#303036] leading-tight">
+                      {savedNames.length}
+                    </span>
+                  )}
+                </button>
+
+                {signedInUser ? (
+                  <button
+                    onClick={() => {
+                      setSignedInUser(null);
+                      showToast('Signed out successfully');
+                    }}
+                    className={`hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-sm font-medium border transition-all ${glassControlBtnClass}`}
+                    title="Click to sign out"
+                  >
+                    <User className="w-3.5 h-3.5 text-[#FFDA65]" />
+                    <span>{signedInUser.name}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => setSignInModalOpen(true)}
+                    className={`hidden md:inline-flex items-center justify-center px-4 py-1.5 rounded-xl text-sm font-semibold border transition-all duration-200 ${
+                      darkMode
+                        ? 'bg-white/[0.08] hover:bg-white/[0.14] border-white/[0.14] text-white'
+                        : 'bg-white hover:bg-[#FAFAFC] border-[#DCDCE2] text-[#303036] shadow-xs'
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                )}
+
+                <button
+                  onClick={() => setMobileMenuOpen((o) => !o)}
+                  className={`md:hidden p-2 rounded-xl transition-colors ${
+                    darkMode ? 'text-white hover:bg-white/10' : 'text-[#303036] hover:bg-black/5'
+                  }`}
+                  aria-label="Toggle menu"
+                >
+                  {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                </button>
+              </div>
+            </div>
+
+            {mobileMenuOpen && (
+              <div
+                className={`md:hidden px-4 pb-4 pt-2 border-t glass-blur-heavy animate-card-enter ${
+                  darkMode ? 'bg-[#16161C]/95 border-white/10' : 'bg-white/95 border-[#E8E8EE]'
+                }`}
+              >
+                <div className="flex flex-col gap-1.5">
+                  {[
+                    { id: 'generator', label: 'Name Generator', icon: Zap },
+                    { id: 'saved', label: `Saved Names (${savedNames.length})`, icon: Heart },
+                    { id: 'categories', label: 'Explore Categories', icon: LayoutGrid },
+                    { id: 'trends', label: 'Naming Trends', icon: TrendingUp }
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                          activeTab === item.id
+                            ? 'bg-[#FFDA65] text-[#303036] font-semibold'
+                            : darkMode
+                            ? 'text-[#D0D0DC] hover:bg-white/10'
+                            : 'text-[#303036] hover:bg-black/5'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                  <div className="pt-2 mt-1 border-t border-current/10 flex items-center justify-between">
+                    <button
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setSignInModalOpen(true);
+                      }}
+                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold border ${glassControlBtnClass}`}
+                    >
+                      <LogIn className="w-4 h-4" />
+                      {signedInUser ? `Signed in as ${signedInUser.name}` : 'Sign In'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </header>
+
+          {/* MAIN CONTENT */}
+          <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-28 md:pb-16">
+            {activeTab === 'generator' && (
+              <>
+                <section className="text-center max-w-2xl mx-auto mb-7 sm:mb-9">
+                  <h1
+                    className={`text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] mb-3 transition-colors ${
+                      darkMode ? 'text-white' : 'text-[#282830]'
+                    }`}
+                  >
+                    Find the perfect name in seconds.
+                  </h1>
+                  <p
+                    className={`text-sm sm:text-base leading-relaxed transition-colors ${
+                      darkMode ? 'text-[#A2A2B2]' : 'text-[#5E5E6A]'
+                    }`}
+                  >
+                    Instant, smart name generation for startups, brands, gaming, and creative projects.
+                  </p>
+                </section>
+
+                <section
+                  className={`rounded-2xl sm:rounded-3xl p-4 sm:p-6 mb-8 sm:mb-10 glass-blur transition-all duration-300 ${glassPanelClass}`}
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 sm:gap-4 mb-4">
+                    <div className="md:col-span-8">
+                      <label
+                        htmlFor="keywords-input"
+                        className={`hidden md:block text-xs font-semibold mb-1.5 ${
+                          darkMode ? 'text-[#C8C8D4]' : 'text-[#3D3D46]'
+                        }`}
+                      >
+                        Text keywords
+                      </label>
+                      <div className="relative">
+                        <Search
+                          className={`md:hidden absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${
+                            darkMode ? 'text-[#8E8E9E]' : 'text-[#8A8A96]'
+                          }`}
+                        />
+                        <input
+                          id="keywords-input"
+                          type="text"
+                          value={keywords}
+                          onChange={(e) => setKeywords(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleGenerate();
+                          }}
+                          placeholder="Enter keywords, vibe, or seed word... e.g., tech, cozy, swift"
+                          className={`w-full pl-10 md:pl-4 pr-9 py-2.5 sm:py-3 rounded-xl text-sm outline-none transition-all duration-200 ${glassInputClass}`}
+                        />
+                        {keywords && (
+                          <button
+                            onClick={() => setKeywords('')}
+                            aria-label="Clear keywords"
+                            className={`absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full transition-colors ${
+                              darkMode ? 'text-[#8E8E9E] hover:text-white' : 'text-[#8A8A96] hover:text-[#303036]'
+                            }`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-4">
+                      <label
+                        htmlFor="category-select"
+                        className={`hidden md:block text-xs font-semibold mb-1.5 ${
+                          darkMode ? 'text-[#C8C8D4]' : 'text-[#3D3D46]'
+                        }`}
+                      >
+                        Category
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="category-select"
+                          value={category}
+                          onChange={(e) => setCategory(e.target.value)}
+                          className={`w-full appearance-none px-3.5 py-2.5 sm:py-3 pr-10 rounded-xl text-sm font-medium outline-none cursor-pointer transition-all duration-200 ${glassInputClass}`}
+                        >
+                          {CATEGORIES.map((cat) => (
+                            <option
+                              key={cat.id}
+                              value={cat.id}
+                              className={darkMode ? 'bg-[#1E1E26] text-white' : 'bg-white text-[#303036]'}
+                            >
+                              {cat.label}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          className={`pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${
+                            darkMode ? 'text-[#A0A0B0]' : 'text-[#6A6A76]'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                    <div className="lg:col-span-4">
+                      <span
+                        className={`hidden md:block text-xs font-semibold mb-1.5 ${
+                          darkMode ? 'text-[#C8C8D4]' : 'text-[#3D3D46]'
+                        }`}
+                      >
+                        Style
+                      </span>
+                      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                        {STYLES.map((style) => {
+                          const isActive = activeStyles.includes(style);
+                          return (
+                            <button
+                              key={style}
+                              type="button"
+                              onClick={() => toggleStyle(style)}
+                              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-medium border transition-all duration-200 ${
+                                isActive
+                                  ? darkMode
+                                    ? 'bg-[#FFDA65]/20 border-[#FFDA65] text-[#FFDA65] shadow-[0_0_12px_rgba(255,218,101,0.18)]'
+                                    : 'bg-[#FFDA65]/25 border-[#F0C038] text-[#303036] font-semibold'
+                                  : darkMode
+                                  ? 'bg-white/[0.05] border-white/[0.12] text-[#B8B8C6] hover:bg-white/[0.1]'
+                                  : 'bg-white/75 border-[#E2E2E8] text-[#52525E] hover:bg-white'
+                              }`}
+                            >
+                              {style}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-4">
+                      <span
+                        className={`hidden md:block text-xs font-semibold mb-1.5 ${
+                          darkMode ? 'text-[#C8C8D4]' : 'text-[#3D3D46]'
+                        }`}
+                      >
+                        Length
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {LENGTHS.map((len) => {
+                          const active = lengthId === len.id;
+                          return (
+                            <button
+                              key={len.id}
+                              type="button"
+                              onClick={() => setLengthId(len.id)}
+                              className={`px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-medium border transition-all duration-200 ${
+                                active
+                                  ? darkMode
+                                    ? 'bg-white/15 border-white/30 text-white font-semibold'
+                                    : 'bg-[#303036] border-[#303036] text-white font-semibold'
+                                  : darkMode
+                                  ? 'bg-white/[0.05] border-white/[0.12] text-[#B8B8C6] hover:bg-white/[0.1]'
+                                  : 'bg-white/75 border-[#E2E2E8] text-[#52525E] hover:bg-white'
+                              }`}
+                            >
+                              <span className="hidden sm:inline">{len.label}</span>
+                              <span className="sm:hidden">{len.mobileLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-4">
+                      <button
+                        type="button"
+                        onClick={() => handleGenerate()}
+                        disabled={isGenerating}
+                        className="w-full py-3 px-6 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] active:scale-[0.985] text-[#282830] font-bold text-sm sm:text-[15px] flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(255,218,101,0.42)] hover:shadow-[0_8px_26px_rgba(255,218,101,0.55)] transition-all duration-200 cursor-pointer disabled:opacity-75"
+                      >
+                        <Zap className={`w-4 h-4 fill-[#282830] ${isGenerating ? 'animate-spin' : ''}`} />
+                        <span>{isGenerating ? 'Generating...' : 'Generate Names'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {history.length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-current/[0.07] flex items-center gap-2 overflow-x-auto no-scrollbar">
+                      <span
+                        className={`shrink-0 flex items-center gap-1 text-[11px] font-medium ${
+                          darkMode ? 'text-[#8E8E9E]' : 'text-[#7C7C8A]'
+                        }`}
+                      >
+                        <History className="w-3 h-3" />
+                        Recent:
+                      </span>
+                      {history.slice(0, 5).map((item, idx) => (
+                        <button
+                          key={`${item.keywords}-${idx}`}
+                          onClick={() => {
+                            setKeywords(item.keywords);
+                            setCategory(item.category);
+                            handleGenerate({ keywords: item.keywords, category: item.category });
+                          }}
+                          className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                            darkMode
+                              ? 'bg-white/[0.05] hover:bg-white/[0.12] text-[#B8B8C8]'
+                              : 'bg-black/[0.04] hover:bg-black/[0.08] text-[#52525E]'
+                          }`}
+                        >
+                          {item.keywords}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {remixTarget && (
+                  <div
+                    className={`mb-5 px-4 py-3 rounded-2xl flex items-center justify-between gap-3 glass-blur animate-card-enter ${
+                      darkMode
+                        ? 'bg-[#FFDA65]/12 border border-[#FFDA65]/30 text-[#FFDA65]'
+                        : 'bg-[#FFDA65]/25 border border-[#F0C038]/50 text-[#303036]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>
+                        Showing fresh remix variations based on <strong>"{remixTarget}"</strong>
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setRemixTarget(null);
+                        setKeywords('');
+                        handleGenerate({ keywords: '', remixBase: null });
+                      }}
+                      className={`shrink-0 flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors ${
+                        darkMode ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-white/80 hover:bg-white text-[#303036]'
+                      }`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Reset
+                    </button>
+                  </div>
+                )}
+
+                <section>
+                  <div className="flex items-center justify-between gap-3 mb-4 sm:mb-5">
+                    <div className="flex items-center gap-2.5">
+                      <h2
+                        className={`text-lg sm:text-xl font-bold tracking-tight ${
+                          darkMode ? 'text-white' : 'text-[#282830]'
+                        }`}
+                      >
+                        Active Results{' '}
+                        <span className={`font-semibold text-base ${darkMode ? 'text-[#8E8E9E]' : 'text-[#6A6A76]'}`}>
+                          ({displayedResults.length})
+                        </span>
+                      </h2>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setSortAlphabetical((s) => !s)}
+                        title={sortAlphabetical ? 'Sorted A–Z' : 'Sort A–Z'}
+                        className={`p-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-all glass-blur ${
+                          sortAlphabetical
+                            ? 'bg-[#FFDA65] border-[#FFDA65] text-[#282830]'
+                            : glassControlBtnClass
+                        }`}
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">{sortAlphabetical ? 'A–Z' : 'Sort'}</span>
+                      </button>
+
+                      <button
+                        onClick={() => setSavedDrawerOpen(true)}
+                        className={`px-3 py-2 rounded-xl border text-xs sm:text-[13px] font-medium flex items-center gap-1.5 transition-all glass-blur ${glassControlBtnClass}`}
+                      >
+                        <Pin className="w-3.5 h-3.5 text-[#FFDA65]" />
+                        <span>Saved Names ({savedNames.length})</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    key={generationKey}
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+                  >
+                    {displayedResults.map((item, index) => {
+                      const favorited = isSaved(item.name);
+                      const isCopied = copiedId === item.id;
+                      const phonetics = analyzePhonetics(item.name);
+
+                      return (
+                        <article
+                          key={item.id}
+                          style={{ animationDelay: `${Math.min(index * 40, 360)}ms` }}
+                          className={`group rounded-2xl p-4 sm:p-5 glass-blur transition-all duration-200 hover:-translate-y-0.5 animate-card-enter flex flex-row sm:flex-col items-center sm:items-stretch justify-between gap-3 ${glassCardClass}`}
+                        >
+                          <div
+                            onClick={() => setPreviewItem(item)}
+                            className="min-w-0 flex-1 sm:mb-4 cursor-pointer"
+                            title="Click for Brand Identity, Phonetics & Live Domain Check"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <h3
+                                className={`text-lg sm:text-[21px] font-bold tracking-tight truncate group-hover:text-[#D4A017] dark:group-hover:text-[#FFDA65] transition-colors ${
+                                  darkMode ? 'text-white' : 'text-[#282830]'
+                                }`}
+                              >
+                                {item.name}
+                              </h3>
+                              <span
+                                title={`Memorability Score: ${phonetics.score}/100 (${phonetics.breakdown})`}
+                                className={`hidden sm:inline-flex shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                  darkMode
+                                    ? 'bg-white/[0.08] text-[#FFDA65]'
+                                    : 'bg-[#FFDA65]/25 text-[#303036]'
+                                }`}
+                              >
+                                {phonetics.score} • {phonetics.syllables} syl
+                              </span>
+                            </div>
+                            <p
+                              className={`text-xs mt-0.5 truncate ${
+                                darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'
+                              }`}
+                            >
+                              {item.meta}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleCopy(item)}
+                                aria-label={`Copy ${item.name}`}
+                                title="Copy name"
+                                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all duration-200 active:scale-95 ${
+                                  isCopied
+                                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-500'
+                                    : glassControlBtnClass
+                                }`}
+                              >
+                                {isCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                              </button>
+
+                              <button
+                                onClick={() => toggleSave(item)}
+                                aria-label={favorited ? `Unsave ${item.name}` : `Save ${item.name}`}
+                                title={favorited ? 'Remove from favorites' : 'Save to favorites'}
+                                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all duration-200 active:scale-95 ${
+                                  favorited
+                                    ? 'bg-[#FFDA65] border-[#FFDA65] text-[#282830] shadow-[0_4px_14px_rgba(255,218,101,0.45)]'
+                                    : glassControlBtnClass
+                                }`}
+                              >
+                                <Heart
+                                  className={`w-4 h-4 transition-transform ${
+                                    favorited ? 'fill-[#282830] text-[#282830] scale-105' : ''
+                                  }`}
+                                />
+                              </button>
+
+                              <button
+                                onClick={() => setPreviewItem(item)}
+                                aria-label={`Preview brand & domains for ${item.name}`}
+                                title="Brand Preview, Palette & Live Domain Check"
+                                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all duration-200 active:scale-95 ${glassControlBtnClass}`}
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <button
+                              onClick={() => handleRemix(item)}
+                              title={`Generate variations of ${item.name}`}
+                              className={`h-9 px-2.5 sm:px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all duration-200 active:scale-95 ${glassControlBtnClass}`}
+                            >
+                              <Shuffle className="w-3.5 h-3.5" />
+                              <span className="hidden xs:inline sm:inline">Remix</span>
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-8 text-center">
+                    <button
+                      onClick={() => handleGenerate()}
+                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-all glass-blur ${glassControlBtnClass}`}
+                    >
+                      <Sparkles className="w-4 h-4 text-[#FFDA65]" />
+                      <span>Load Fresh Batch</span>
+                    </button>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {activeTab === 'saved' && (
+              <section className="animate-card-enter">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                  <div>
+                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                      Saved Names ({savedNames.length})
+                    </h1>
+                    <p className={`text-sm mt-1 ${darkMode ? 'text-[#A0A0B0]' : 'text-[#646472]'}`}>
+                      Your shortlisted favorites are synced locally across sessions.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {savedNames.length > 0 && (
+                      <>
+                        <button
+                          onClick={() => setBrandSheetOpen(true)}
+                          className="px-3.5 py-2 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] text-[#282830] text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm transition-all"
+                        >
+                          <FileText className="w-4 h-4" />
+                          Brand Sheet / PDF
+                        </button>
+                        <button
+                          onClick={handleExportSaved}
+                          className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all glass-blur ${glassControlBtnClass}`}
+                        >
+                          <Download className="w-4 h-4 text-[#FFDA65]" />
+                          Export CSV
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSavedNames([]);
+                            showToast('Cleared all saved names');
+                          }}
+                          className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all glass-blur ${
+                            darkMode
+                              ? 'bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20'
+                              : 'bg-red-50 border-red-200 text-red-600 hover:bg-red-100'
+                          }`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                          Clear All
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {savedNames.length === 0 ? (
+                  <div className={`rounded-3xl p-12 text-center glass-blur ${glassPanelClass}`}>
+                    <Heart className="w-12 h-12 mx-auto mb-3 text-[#FFDA65] opacity-80" />
+                    <h3 className="text-lg font-bold mb-1">No saved names yet</h3>
+                    <p className={`text-sm mb-5 ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                      Tap the heart icon on any generated name to keep it here.
+                    </p>
+                    <button
+                      onClick={() => setActiveTab('generator')}
+                      className="px-5 py-2.5 rounded-xl bg-[#FFDA65] text-[#282830] font-bold text-sm shadow-md hover:bg-[#FFD145] transition-all"
+                    >
+                      Back to Generator
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    {savedNames.map((item) => {
+                      const phonetics = analyzePhonetics(item.name);
+                      return (
+                        <article
+                          key={item.name}
+                          className={`rounded-2xl p-4 sm:p-5 glass-blur flex flex-row sm:flex-col items-center sm:items-stretch justify-between gap-3 ${glassCardClass}`}
+                        >
+                          <div
+                            onClick={() => setPreviewItem(item)}
+                            className="min-w-0 flex-1 sm:mb-4 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="text-lg sm:text-xl font-bold truncate">{item.name}</h3>
+                              <span
+                                className={`hidden sm:inline-flex shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                  darkMode
+                                    ? 'bg-white/[0.08] text-[#FFDA65]'
+                                    : 'bg-[#FFDA65]/25 text-[#303036]'
+                                }`}
+                              >
+                                {phonetics.score} • {phonetics.syllables} syl
+                              </span>
+                            </div>
+                            <p className={`text-xs mt-0.5 truncate ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                              {item.meta}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5 shrink-0">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleCopy(item)}
+                                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all ${glassControlBtnClass}`}
+                                title="Copy name"
+                              >
+                                <Copy className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => toggleSave(item)}
+                                className="w-9 h-9 rounded-xl bg-[#FFDA65] border border-[#FFDA65] text-[#282830] flex items-center justify-center transition-all"
+                                title="Remove from saved"
+                              >
+                                <Heart className="w-4 h-4 fill-[#282830]" />
+                              </button>
+                              <button
+                                onClick={() => setPreviewItem(item)}
+                                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all ${glassControlBtnClass}`}
+                                title="Brand Preview & Live Domain Check"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <button
+                              onClick={() => handleRemix(item)}
+                              className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all ${glassControlBtnClass}`}
+                            >
+                              <Shuffle className="w-3.5 h-3.5" />
+                              Remix
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {activeTab === 'categories' && (
+              <section className="animate-card-enter">
+                <div className="mb-7">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                    Naming Categories
+                  </h1>
+                  <p className={`text-sm mt-1 ${darkMode ? 'text-[#A0A0B0]' : 'text-[#646472]'}`}>
+                    Choose a tailored linguistic engine tuned for your industry or creative project.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                  {CATEGORIES.map((cat) => (
+                    <div
+                      key={cat.id}
+                      className={`rounded-2xl p-5 sm:p-6 glass-blur flex flex-col justify-between transition-all hover:-translate-y-0.5 ${glassCardClass}`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#FFDA65]/20 text-[#D4A017] dark:text-[#FFDA65]">
+                            <Layers className="w-3.5 h-3.5" />
+                            {cat.shortLabel}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-bold mb-1.5">{cat.label}</h3>
+                        <p className={`text-xs sm:text-sm leading-relaxed mb-4 ${darkMode ? 'text-[#A0A0B0]' : 'text-[#646472]'}`}>
+                          {cat.description}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 mb-5">
+                          {cat.samples.map((sample) => (
+                            <span
+                              key={sample}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
+                                darkMode ? 'bg-white/[0.07] text-[#E0E0EA]' : 'bg-black/[0.04] text-[#3A3A44]'
+                              }`}
+                            >
+                              {sample}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => launchPreset({ cat: cat.id, style: 'Modern', len: 'medium' })}
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] text-[#282830] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all"
+                      >
+                        <span>Generate {cat.shortLabel} Names</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {activeTab === 'trends' && (
+              <section className="animate-card-enter">
+                <div className="mb-7">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-2.5">
+                    <Flame className="w-7 h-7 text-[#FFDA65]" />
+                    Trending Naming Styles
+                  </h1>
+                  <p className={`text-sm mt-1 ${darkMode ? 'text-[#A0A0B0]' : 'text-[#646472]'}`}>
+                    Explore high-converting naming patterns across startups, apps, and gaming right now.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                  {TRENDS_DATA.map((trend) => (
+                    <div
+                      key={trend.id}
+                      className={`rounded-2xl p-5 sm:p-6 glass-blur flex flex-col justify-between transition-all hover:-translate-y-0.5 ${glassCardClass}`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                              darkMode
+                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }`}
+                          >
+                            {trend.growth} search interest
+                          </span>
+                          <span className={`text-xs font-medium ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                            {trend.style} • {cap(trend.length)}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-bold mb-1.5">{trend.title}</h3>
+                        <p className={`text-sm leading-relaxed mb-4 ${darkMode ? 'text-[#A0A0B0]' : 'text-[#646472]'}`}>
+                          {trend.description}
+                        </p>
+                        <div className="flex flex-wrap gap-2 mb-5">
+                          {trend.examples.map((ex) => (
+                            <button
+                              key={ex}
+                              onClick={() => handleCopy({ id: ex, name: ex })}
+                              className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-all ${glassControlBtnClass}`}
+                              title="Click to copy"
+                            >
+                              {ex}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() =>
+                          launchPreset({
+                            seed: trend.seed,
+                            cat: trend.category,
+                            style: trend.style,
+                            len: trend.length
+                          })
+                        }
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] text-[#282830] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all"
+                      >
+                        <Zap className="w-4 h-4 fill-[#282830]" />
+                        <span>Try This Trend</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </main>
+
+          {/* DESKTOP FOOTER */}
+          <footer
+            className={`hidden md:block relative z-10 glass-blur border-t transition-colors ${
+              darkMode
+                ? 'bg-[#16161C]/70 border-white/[0.08] text-[#9A9AAA]'
+                : 'bg-white/70 border-white/80 text-[#666674]'
+            }`}
+          >
+            <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between text-xs font-medium">
+              <span>Namer Online © {new Date().getFullYear()}</span>
+              <div className="flex items-center gap-6">
+                <button onClick={() => setActiveTab('saved')} className="hover:text-[#FFDA65] transition-colors">
+                  Saved Names
+                </button>
+                <button onClick={() => setActiveTab('categories')} className="hover:text-[#FFDA65] transition-colors">
+                  Categories
+                </button>
+                <button onClick={() => setActiveTab('trends')} className="hover:text-[#FFDA65] transition-colors">
+                  Trends
+                </button>
+                <div className="flex items-center gap-3 pl-2 border-l border-current/15">
+                  <a
+                    href="#twitter"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      showToast('Follow @NamerOnline for daily naming tips!');
+                    }}
+                    aria-label="Twitter"
+                    className="hover:text-[#FFDA65] transition-colors"
+                  >
+                    <Twitter className="w-4 h-4" />
+                  </a>
+                  <a
+                    href="#github"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      showToast('Namer Online Engine v2.4 — 100% Client-Side');
+                    }}
+                    aria-label="GitHub"
+                    className="hover:text-[#FFDA65] transition-colors"
+                  >
+                    <Github className="w-4 h-4" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </footer>
+
+          {/* MOBILE BOTTOM TAB BAR */}
+          <nav
+            aria-label="Mobile Navigation"
+            className={`md:hidden fixed bottom-0 left-0 right-0 z-40 glass-blur-heavy border-t transition-colors ${
+              darkMode
+                ? 'bg-[#16161C]/85 border-white/[0.1]'
+                : 'bg-white/85 border-[#E6E6EC] shadow-[0_-4px_20px_rgba(0,0,0,0.04)]'
+            }`}
+          >
+            <div className="grid grid-cols-4 h-16 px-2">
+              {[
+                { id: 'generator', label: 'Home/Gen', icon: Home },
+                { id: 'saved', label: `Saved (${savedNames.length})`, icon: Heart },
+                { id: 'categories', label: 'Categories', icon: LayoutGrid },
+                { id: 'trends', label: 'Trends', icon: TrendingUp }
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+                      active
+                        ? darkMode
+                          ? 'text-[#FFDA65] font-semibold'
+                          : 'text-[#282830] font-semibold'
+                        : darkMode
+                        ? 'text-[#8A8A9A]'
+                        : 'text-[#787886]'
+                    }`}
+                  >
+                    <Icon className={`w-5 h-5 ${active && tab.id === 'saved' ? 'fill-[#FFDA65] text-[#FFDA65]' : ''}`} />
+                    <span className="text-[10px] leading-none">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          {/* SAVED NAMES SLIDE-OVER DRAWER */}
+          {savedDrawerOpen && (
+            <div className="fixed inset-0 z-50 flex justify-end">
+              <div
+                onClick={() => setSavedDrawerOpen(false)}
+                className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+              />
+              <aside
+                className={`relative z-10 w-full max-w-md h-full glass-blur-heavy border-l flex flex-col animate-card-enter ${
+                  darkMode
+                    ? 'bg-[#181820]/95 border-white/10 text-white'
+                    : 'bg-white/95 border-[#E6E6EE] text-[#303036]'
+                }`}
+              >
+                <div className="px-5 py-4 border-b border-current/10 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Heart className="w-5 h-5 text-[#FFDA65] fill-[#FFDA65]" />
+                    <h2 className="text-base font-bold">Saved Names ({savedNames.length})</h2>
+                  </div>
+                  <button
+                    onClick={() => setSavedDrawerOpen(false)}
+                    className={`p-1.5 rounded-xl transition-colors ${
+                      darkMode ? 'hover:bg-white/10' : 'hover:bg-black/5'
+                    }`}
+                    aria-label="Close Saved Drawer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                  {savedNames.length === 0 ? (
+                    <div className="text-center py-14 px-4">
+                      <Heart className="w-10 h-10 mx-auto mb-3 text-[#FFDA65]/60" />
+                      <p className="font-semibold mb-1">No favorites yet</p>
+                      <p className={`text-xs ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                        Click the heart on any generated name to save it here.
+                      </p>
+                    </div>
+                  ) : (
+                    savedNames.map((item) => (
+                      <div
+                        key={item.name}
+                        className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${glassCardClass}`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-base truncate">{item.name}</p>
+                          <p className={`text-xs truncate ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                            {item.meta}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => handleCopy(item)}
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center ${glassControlBtnClass}`}
+                            title="Copy"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleRemix(item)}
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center ${glassControlBtnClass}`}
+                            title="Remix"
+                          >
+                            <Shuffle className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => toggleSave(item)}
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors ${
+                              darkMode
+                                ? 'bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20'
+                                : 'bg-red-50 border-red-200 text-red-500 hover:bg-red-100'
+                            }`}
+                            title="Remove"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {savedNames.length > 0 && (
+                  <div className="p-4 border-t border-current/10 flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        setSavedDrawerOpen(false);
+                        setBrandSheetOpen(true);
+                      }}
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] text-[#282830] font-bold text-sm flex items-center justify-center gap-2 transition-all"
+                    >
+                      <FileText className="w-4 h-4" />
+                      Brand Sheet PDF
+                    </button>
+                    <button
+                      onClick={handleExportSaved}
+                      className={`py-2.5 px-3.5 rounded-xl border text-sm font-semibold flex items-center gap-1.5 ${glassControlBtnClass}`}
+                      title="Export CSV"
+                    >
+                      <Download className="w-4 h-4" />
+                      CSV
+                    </button>
+                  </div>
+                )}
+              </aside>
+            </div>
+          )}
+
+          {previewItem && (
+            <BrandPreviewModal
+              item={previewItem}
+              darkMode={darkMode}
+              onClose={() => setPreviewItem(null)}
+              onCopy={handleCopy}
+              onToggleSave={toggleSave}
+              isSaved={isSaved}
+              onRemix={handleRemix}
+            />
+          )}
+
+          {brandSheetOpen && (
+            <BrandSheetTemplateModal
+              savedNames={savedNames}
+              darkMode={darkMode}
+              onClose={() => setBrandSheetOpen(false)}
+              onExportCSV={handleExportSaved}
+              showToast={showToast}
+            />
+          )}
+
+          {signInModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <div
+                onClick={() => setSignInModalOpen(false)}
+                className="fixed inset-0 bg-black/45 backdrop-blur-xs"
+              />
+              <div
+                className={`relative z-10 w-full max-w-sm rounded-3xl p-6 glass-blur-heavy border animate-card-enter ${
+                  darkMode
+                    ? 'bg-[#1C1C24]/95 border-white/15 text-white'
+                    : 'bg-white/95 border-white text-[#303036] shadow-2xl'
+                }`}
+              >
+                <button
+                  onClick={() => setSignInModalOpen(false)}
+                  className="absolute right-4 top-4 p-1.5 rounded-xl hover:bg-current/10 transition-colors"
+                  aria-label="Close modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <div className="mb-5">
+                  <BrandLogo darkMode={darkMode} />
+                  <h3 className="text-xl font-bold mt-4">Sign in to Namer Online</h3>
+                  <p className={`text-xs mt-1 ${darkMode ? 'text-[#9A9AAA]' : 'text-[#6A6A76]'}`}>
+                    Sync your favorite brand names and remix collections across devices.
+                  </p>
+                </div>
+                <form onSubmit={handleSignInSubmit} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1.5">Email Address</label>
+                    <input
+                      type="email"
+                      required
+                      value={authEmail}
+                      onChange={(e) => setAuthEmail(e.target.value)}
+                      placeholder="founder@startup.com"
+                      className={`w-full px-3.5 py-2.5 rounded-xl text-sm outline-none ${glassInputClass}`}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-xl bg-[#FFDA65] hover:bg-[#FFD145] text-[#282830] font-bold text-sm shadow-md transition-all"
+                  >
+                    Continue with Email
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed z-50 bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-6 transition-all duration-300 pointer-events-none ${
+              toast.visible
+                ? 'opacity-100 translate-y-0 scale-100'
+                : 'opacity-0 translate-y-4 scale-95'
+            }`}
+          >
+            <div
+              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl glass-blur-heavy border border-[#FFDA65] shadow-[0_8px_28px_rgba(0,0,0,0.16)] whitespace-nowrap text-xs sm:text-sm font-semibold ${
+                darkMode ? 'bg-[#1D1D25]/92 text-white' : 'bg-white/95 text-[#282830]'
+              }`}
+            >
+              <Check className="w-4 h-4 text-[#EAB308] shrink-0 stroke-[2.75]" />
+              <span>{toast.message}</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
